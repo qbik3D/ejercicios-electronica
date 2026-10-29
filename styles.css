@@ -270,6 +270,13 @@ input[type="number"] {
   fill: #e2e8f0;
 }
 
+/* Op-amps y cajas de componentes blancas en modo oscuro */
+.dark #vista-compendio-teoria svg rect[fill="#ffffff"],
+.dark #vista-compendio-teoria svg polygon[fill="#ffffff"] {
+  fill: #1e293b;
+  stroke: #cbd5e1;
+}
+
 /* Fondos interiores de tarjetas SVG en modo oscuro */
 .dark #vista-compendio-teoria svg rect[fill="#f8fafc"],
 .dark #vista-compendio-teoria svg rect[fill="#f1f5f9"],

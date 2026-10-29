@@ -1124,21 +1124,235 @@ donde $g = 1/R_g$ es la conductancia de giración y $R_g$ la resistencia de gira
           id: 'tc3-u2-gic-antoniou',
           titulo: '2.4 El Convertidor de Inmitancia Generalizado (GIC de Antoniou)',
           contenido: `
-            <p class="mb-3">El circuito GIC de Antoniou consta de 2 amplificadores operacionales ideales y 5 impedancias pasivas ($Z_1, Z_2, Z_3, Z_4, Z_5$) interconectadas:</p>
+            <p class="mb-3">El <strong>Convertidor Generalizado de Inmitancia (GIC)</strong> propuesto por Andreas Antoniou en 1969 es el circuito activo por excelencia para la simulación de componentes pasivos que no pueden fabricarse en circuitos integrados (como bobinas puras o resistencias dependientes de la frecuencia FDNR). Consta de <strong>2 amplificadores operacionales ideales y una rama vertical en cascada de 5 impedancias pasivas ($Z_1, Z_2, Z_3, Z_4, Z_5$)</strong>.</p>
 
             <div class="p-4 my-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-200">
               <h5 class="font-bold text-xs uppercase tracking-wider mb-1 flex items-center gap-1.5">
                 <span>⚡</span> Ecuación Fundamental del GIC de Antoniou
               </h5>
               $$\\mathbf{Z_{in}(s) = \\frac{Z_1(s) \\cdot Z_3(s) \\cdot Z_5(s)}{Z_2(s) \\cdot Z_4(s)}}$$
-              <p class="text-xs mt-2">La impedancia vista desde el borne 1 de entrada es directamente proporcional a los elementos de numeradores impares e inversamente proporcional a los elementos pares.</p>
+              <p class="text-xs mt-2">La impedancia vista desde el borne 1 de entrada hacia masa es directamente proporcional al producto de las impedancias en posiciones impares ($Z_1, Z_3, Z_5$) e inversamente proporcional al producto de las impedancias en posiciones pares ($Z_2, Z_4$).</p>
             </div>
 
-            <h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Síntesis de Inductor Simulado Activo</h5>
-            <p class="mb-2">Si se coloca un único capacitor en la posición $Z_4$ ($Z_4 = 1/(s C_4)$) y las restantes impedancias son resistencias puras ($Z_1 = R_1, Z_2 = R_2, Z_3 = R_3, Z_5 = R_5$):</p>
-            $$Z_{in}(s) = \\frac{R_1 R_3 R_5}{R_2 \\left( \\frac{1}{s C_4} \\right)} = s \\cdot \\left( \\frac{R_1 R_3 R_5 C_4}{R_2} \\right) = s \\cdot L_{eq}$$
-            $$\\mathbf{L_{eq} = \\frac{R_1 R_3 R_5 C_4}{R_2}}$$
-            <p class="text-xs text-slate-600 dark:text-slate-400">Permite obtener inductores de alta precisión y factor Q elevado sin masa ni pérdidas magnéticas.</p>
+            <!-- ESQUEMA CIRCUITAL COMPLETO DEL GIC (BOBINA SINTÉTICA) -->
+            <div class="my-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 gap-2">
+                <div>
+                  <h6 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-xs font-semibold">Esquema 2.4</span>
+                    Circuito del GIC de Antoniou como Inductor Simulado Activo (Bobina Sintética)
+                  </h6>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Topología canónica con 2 amplificadores operacionales y rama en cascada $R_1 - R_2 - R_3 - C_4 - R_5$</p>
+                </div>
+                <div class="shrink-0 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20 text-center">
+                  Z_in(s) = s · L_eq
+                </div>
+              </div>
+
+              <div class="flex justify-center items-center py-2 overflow-x-auto">
+                <svg class="w-full h-auto max-w-2xl mx-auto select-none" viewBox="0 0 680 400" xmlns="http://www.w3.org/2000/svg">
+                  <!-- BORNE DE ENTRADA Vin (Nodo 1) -->
+                  <circle cx="45" cy="50" r="5" fill="#2563eb"/>
+                  <text x="45" y="34" font-size="12" font-family="monospace" font-weight="bold" fill="#2563eb" text-anchor="middle">V_in</text>
+                  
+                  <!-- Flecha de Corriente de entrada I_in -->
+                  <line x1="45" y1="50" x2="110" y2="50" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+                  <polygon points="90,46 100,50 90,54" fill="#2563eb"/>
+                  <text x="75" y="42" font-size="11" font-family="monospace" font-weight="bold" fill="#2563eb" text-anchor="middle">I_in</text>
+                  
+                  <!-- Indicador Zin -->
+                  <path d="M 55,65 Q 55,75 70,75 L 82,75" fill="none" stroke="#059669" stroke-width="1.8" stroke-dasharray="3,2"/>
+                  <polygon points="80,72 87,75 80,78" fill="#059669"/>
+                  <text x="72" y="93" font-size="11" font-family="monospace" font-weight="bold" fill="#059669" text-anchor="middle">Z_in(s)</text>
+
+                  <!-- ================= RAMA VERTICAL DE IMPEDANCIAS ================= -->
+                  <!-- NODO 1 (y=50) -->
+                  <circle cx="120" cy="50" r="4.5" fill="#334155"/>
+                  <text x="106" y="44" font-size="11" font-family="monospace" font-weight="bold" fill="#64748b">(1)</text>
+
+                  <!-- Z1 = R1 (Vertical y=50 a y=120) -->
+                  <line x1="120" y1="50" x2="120" y2="65" stroke="#334155" stroke-width="2"/>
+                  <rect x="106" y="65" width="28" height="40" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-300"/>
+                  <text x="120" y="89" font-size="12" font-family="monospace" font-weight="bold" fill="#0f172a" text-anchor="middle" class="dark:fill-slate-100">R₁</text>
+                  <text x="86" y="89" font-size="10" font-family="monospace" fill="#64748b" text-anchor="middle">Z₁</text>
+                  <line x1="120" y1="105" x2="120" y2="120" stroke="#334155" stroke-width="2"/>
+
+                  <!-- NODO 2 (y=120) -->
+                  <circle cx="120" cy="120" r="4.5" fill="#334155"/>
+                  <text x="106" y="124" font-size="11" font-family="monospace" font-weight="bold" fill="#64748b">(2)</text>
+
+                  <!-- Z2 = R2 (Vertical y=120 a y=190) -->
+                  <line x1="120" y1="120" x2="120" y2="135" stroke="#334155" stroke-width="2"/>
+                  <rect x="106" y="135" width="28" height="40" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-300"/>
+                  <text x="120" y="159" font-size="12" font-family="monospace" font-weight="bold" fill="#0f172a" text-anchor="middle" class="dark:fill-slate-100">R₂</text>
+                  <text x="86" y="159" font-size="10" font-family="monospace" fill="#64748b" text-anchor="middle">Z₂</text>
+                  <line x1="120" y1="175" x2="120" y2="190" stroke="#334155" stroke-width="2"/>
+
+                  <!-- NODO 3 (y=190) -->
+                  <circle cx="120" cy="190" r="4.5" fill="#334155"/>
+                  <text x="106" y="194" font-size="11" font-family="monospace" font-weight="bold" fill="#64748b">(3)</text>
+
+                  <!-- Z3 = R3 (Vertical y=190 a y=260) -->
+                  <line x1="120" y1="190" x2="120" y2="205" stroke="#334155" stroke-width="2"/>
+                  <rect x="106" y="205" width="28" height="40" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-300"/>
+                  <text x="120" y="229" font-size="12" font-family="monospace" font-weight="bold" fill="#0f172a" text-anchor="middle" class="dark:fill-slate-100">R₃</text>
+                  <text x="86" y="229" font-size="10" font-family="monospace" fill="#64748b" text-anchor="middle">Z₃</text>
+                  <line x1="120" y1="245" x2="120" y2="260" stroke="#334155" stroke-width="2"/>
+
+                  <!-- NODO 4 (y=260) -->
+                  <circle cx="120" cy="260" r="4.5" fill="#334155"/>
+                  <text x="106" y="264" font-size="11" font-family="monospace" font-weight="bold" fill="#64748b">(4)</text>
+
+                  <!-- Z4 = CAPACITOR C4 (Vertical y=260 a y=315) -->
+                  <line x1="120" y1="260" x2="120" y2="282" stroke="#334155" stroke-width="2"/>
+                  <!-- Placas Capacitor -->
+                  <line x1="104" y1="282" x2="136" y2="282" stroke="#2563eb" stroke-width="2.6"/>
+                  <line x1="104" y1="290" x2="136" y2="290" stroke="#2563eb" stroke-width="2.6"/>
+                  <text x="150" y="290" font-size="12" font-family="monospace" font-weight="bold" fill="#2563eb">C₄</text>
+                  <text x="86" y="290" font-size="10" font-family="monospace" fill="#2563eb" text-anchor="middle">Z₄</text>
+                  <line x1="120" y1="290" x2="120" y2="315" stroke="#334155" stroke-width="2"/>
+
+                  <!-- NODO 5 (y=315) -->
+                  <circle cx="120" cy="315" r="4.5" fill="#334155"/>
+                  <text x="106" y="319" font-size="11" font-family="monospace" font-weight="bold" fill="#64748b">(5)</text>
+
+                  <!-- Z5 = R5 (Vertical y=315 a Masa y=375) -->
+                  <line x1="120" y1="315" x2="120" y2="330" stroke="#334155" stroke-width="2"/>
+                  <rect x="106" y="330" width="28" height="35" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-300"/>
+                  <text x="120" y="352" font-size="12" font-family="monospace" font-weight="bold" fill="#0f172a" text-anchor="middle" class="dark:fill-slate-100">R₅</text>
+                  <text x="86" y="352" font-size="10" font-family="monospace" fill="#64748b" text-anchor="middle">Z₅</text>
+                  <line x1="120" y1="365" x2="120" y2="376" stroke="#334155" stroke-width="2"/>
+
+                  <!-- Símbolo de MASA -->
+                  <line x1="105" y1="376" x2="135" y2="376" stroke="#334155" stroke-width="2"/>
+                  <line x1="110" y1="380" x2="130" y2="380" stroke="#334155" stroke-width="1.6"/>
+                  <line x1="115" y1="384" x2="125" y2="384" stroke="#334155" stroke-width="1.2"/>
+
+                  <!-- ================= OP-AMP A1 (SUPERIOR) ================= -->
+                  <!-- Conexión Nodo 1 a Pin (+) de A1 -->
+                  <line x1="120" y1="50" x2="280" y2="50" stroke="#334155" stroke-width="2"/>
+                  <line x1="280" y1="50" x2="280" y2="75" stroke="#334155" stroke-width="2"/>
+                  <line x1="280" y1="75" x2="310" y2="75" stroke="#334155" stroke-width="2"/>
+
+                  <!-- Triángulo Op-Amp A1 -->
+                  <polygon points="310,65 310,125 375,95" fill="#ffffff" stroke="#0f172a" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-200"/>
+                  <text x="318" y="80" font-size="14" font-family="monospace" font-weight="bold" fill="#0f172a" class="dark:fill-slate-200">+</text>
+                  <text x="318" y="116" font-size="14" font-family="monospace" font-weight="bold" fill="#0f172a" class="dark:fill-slate-200">−</text>
+                  <text x="338" y="99" font-size="13" font-family="monospace" font-weight="bold" fill="#b45309" class="dark:fill-amber-400">A₁</text>
+
+                  <!-- Conexión Pin (-) de A1 hacia Nodo 3 (y=190) pasando por x=260 -->
+                  <line x1="310" y1="112" x2="260" y2="112" stroke="#334155" stroke-width="2"/>
+                  <line x1="260" y1="112" x2="260" y2="190" stroke="#334155" stroke-width="2"/>
+
+                  <!-- Salida A1 (y=95) hacia Nodo 2 (y=120) con puente sobre x=260 -->
+                  <line x1="375" y1="95" x2="420" y2="95" stroke="#334155" stroke-width="2"/>
+                  <line x1="420" y1="95" x2="420" y2="120" stroke="#334155" stroke-width="2"/>
+                  <line x1="420" y1="120" x2="268" y2="120" stroke="#334155" stroke-width="2"/>
+                  <!-- Puente semicircular sobre cable vertical -->
+                  <path d="M 268,120 A 8,8 0 0 0 252,120" fill="none" stroke="#334155" stroke-width="2"/>
+                  <line x1="252" y1="120" x2="120" y2="120" stroke="#334155" stroke-width="2"/>
+
+                  <!-- ================= OP-AMP A2 (INFERIOR) ================= -->
+                  <!-- Conexión Nodo 3 común hacia Pin (-) de A2 -->
+                  <line x1="120" y1="190" x2="260" y2="190" stroke="#334155" stroke-width="2"/>
+                  <circle cx="260" cy="190" r="3.5" fill="#334155"/>
+                  <line x1="260" y1="190" x2="260" y2="218" stroke="#334155" stroke-width="2"/>
+                  <line x1="260" y1="218" x2="310" y2="218" stroke="#334155" stroke-width="2"/>
+
+                  <!-- Triángulo Op-Amp A2 -->
+                  <polygon points="310,205 310,265 375,235" fill="#ffffff" stroke="#0f172a" stroke-width="2" class="dark:fill-slate-800 dark:stroke-slate-200"/>
+                  <text x="318" y="220" font-size="14" font-family="monospace" font-weight="bold" fill="#0f172a" class="dark:fill-slate-200">−</text>
+                  <text x="318" y="256" font-size="14" font-family="monospace" font-weight="bold" fill="#0f172a" class="dark:fill-slate-200">+</text>
+                  <text x="338" y="239" font-size="13" font-family="monospace" font-weight="bold" fill="#b45309" class="dark:fill-amber-400">A₂</text>
+
+                  <!-- Salida A2 (y=235) hacia Nodo 4 (y=260) con puente sobre x=260 -->
+                  <line x1="375" y1="235" x2="420" y2="235" stroke="#334155" stroke-width="2"/>
+                  <line x1="420" y1="235" x2="420" y2="260" stroke="#334155" stroke-width="2"/>
+                  <line x1="420" y1="260" x2="268" y2="260" stroke="#334155" stroke-width="2"/>
+                  <!-- Puente semicircular sobre cable vertical -->
+                  <path d="M 268,260 A 8,8 0 0 0 252,260" fill="none" stroke="#334155" stroke-width="2"/>
+                  <line x1="252" y1="260" x2="120" y2="260" stroke="#334155" stroke-width="2"/>
+
+                  <!-- Conexión Pin (+) de A2 hacia Nodo 5 (y=315) -->
+                  <line x1="310" y1="252" x2="280" y2="252" stroke="#334155" stroke-width="2"/>
+                  <line x1="280" y1="252" x2="280" y2="315" stroke="#334155" stroke-width="2"/>
+                  <line x1="280" y1="315" x2="120" y2="315" stroke="#334155" stroke-width="2"/>
+
+                  <!-- ================= BLOQUE EQUIVALENTE (DERECHA) ================= -->
+                  <g transform="translate(470, 75)">
+                    <rect x="0" y="0" width="190" height="250" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" class="dark:fill-slate-800/80 dark:stroke-slate-700"/>
+                    
+                    <text x="95" y="24" font-size="11" font-family="monospace" font-weight="bold" fill="#0f172a" text-anchor="middle" class="dark:fill-slate-100">CIRCUITO EQUIVALENTE</text>
+                    <text x="95" y="38" font-size="10" font-family="monospace" fill="#64748b" text-anchor="middle">Inductor a Masa</text>
+                    
+                    <!-- Bornes equivalentes -->
+                    <circle cx="35" cy="70" r="4.5" fill="#2563eb"/>
+                    <text x="35" y="58" font-size="11" font-family="monospace" font-weight="bold" fill="#2563eb" text-anchor="middle">Vin</text>
+                    <line x1="35" y1="70" x2="95" y2="70" stroke="#334155" stroke-width="2"/>
+
+                    <!-- Inductor equivalente Leq -->
+                    <path d="M 95,70 L 95,85 
+                             A 12,12 0 0 1 95,109
+                             A 12,12 0 0 1 95,133
+                             A 12,12 0 0 1 95,157
+                             L 95,172" fill="none" stroke="#b45309" stroke-width="2.6" class="dark:stroke-amber-400"/>
+                    
+                    <text x="135" y="125" font-size="13" font-family="monospace" font-weight="bold" fill="#b45309" class="dark:fill-amber-400">L_eq</text>
+                    
+                    <!-- Masa inferior equivalente -->
+                    <line x1="95" y1="172" x2="95" y2="188" stroke="#334155" stroke-width="2"/>
+                    <line x1="80" y1="188" x2="110" y2="188" stroke="#334155" stroke-width="2"/>
+                    <line x1="85" y1="192" x2="105" y2="192" stroke="#334155" stroke-width="1.6"/>
+                    <line x1="90" y1="196" x2="100" y2="196" stroke="#334155" stroke-width="1.2"/>
+
+                    <!-- Badge de fórmula -->
+                    <rect x="12" y="208" width="166" height="28" rx="6" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1" class="dark:fill-emerald-950/40 dark:stroke-emerald-800"/>
+                    <text x="95" y="226" font-size="10.5" font-family="monospace" font-weight="bold" fill="#047857" text-anchor="middle" class="dark:fill-emerald-400">L_eq = (R₁·R₃·R₅·C₄)/R₂</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Deducción Analítica de la Ecuación del GIC</h5>
+            <p class="mb-2 text-xs sm:text-sm">Asumiendo amplificadores operacionales ideales con realimentación negativa y ganancia infinita:</p>
+            <ol class="list-decimal pl-5 space-y-1.5 text-xs sm:text-sm mb-3">
+              <li>Por <strong>cortocircuito virtual</strong> en $A_1$, la tensión del nodo 3 es idéntica a la del nodo 1: $V_3 = V_1 = V_{in}$.</li>
+              <li>Por <strong>cortocircuito virtual</strong> en $A_2$, la tensión del nodo 5 es idéntica a la del nodo 3: $V_5 = V_3 = V_{in}$. En consecuencia, todos los nodos impares tienen igual potencial: $\\mathbf{V_1 = V_3 = V_5 = V_{in}}$.</li>
+              <li>La corriente en $Z_5$ hacia masa es: $I_5 = \\frac{V_5}{Z_5} = \\frac{V_{in}}{Z_5}$. Como la entrada no inversora de $A_2$ no toma corriente ($I^+ = 0$), toda esa corriente circula por $Z_4$: $I_4 = I_5$.</li>
+              <li>La tensión a la salida de $A_2$ (nodo 4) resulta: $V_4 = V_5 + I_4 Z_4 = V_{in} \\left(1 + \\frac{Z_4}{Z_5}\\right)$.</li>
+              <li>La corriente descendente por $Z_3$ es: $I_3 = \\frac{V_4 - V_3}{Z_3} = \\frac{V_{in}(1 + Z_4/Z_5) - V_{in}}{Z_3} = V_{in} \\frac{Z_4}{Z_3 Z_5}$.</li>
+              <li>En el nodo central (3), como las entradas $(-)$ de ambos operacionales no absorben corriente, la corriente que sale por $Z_3$ debe ingresar por $Z_2$: $I_2 = I_3 = V_{in} \\frac{Z_4}{Z_3 Z_5}$.</li>
+              <li>La tensión a la salida de $A_1$ (nodo 2) es: $V_2 = V_3 - I_2 Z_2 = V_{in} \\left(1 - \\frac{Z_2 Z_4}{Z_3 Z_5}\\right)$.</li>
+              <li>Por último, la corriente de entrada $I_{in}$ circula íntegramente por $Z_1$ (dado que $I^+(A_1) = 0$):
+                $$I_{in} = \\frac{V_1 - V_2}{Z_1} = \\frac{V_{in} - V_{in}\\left(1 - \\frac{Z_2 Z_4}{Z_3 Z_5}\\right)}{Z_1} = V_{in} \\cdot \\frac{Z_2 Z_4}{Z_1 Z_3 Z_5}$$
+              </li>
+            </ol>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm">
+              Despejando la impedancia de entrada $Z_{in}(s) = \\frac{V_{in}}{I_{in}}$:
+              $$\\mathbf{Z_{in}(s) = \\frac{Z_1(s) \\cdot Z_3(s) \\cdot Z_5(s)}{Z_2(s) \\cdot Z_4(s)}}$$
+            </div>
+
+            <h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Configuración como Bobina Sintética (Simulador de Inductancia Pura)</h5>
+            <p class="mb-2 text-xs sm:text-sm">Si se ubica un <strong>único capacitor</strong> en la posición $Z_4$ ($Z_4(s) = \\frac{1}{s C_4}$) y las cuatro impedancias restantes se implementan con <strong>resistencias puras</strong> ($Z_1 = R_1, Z_2 = R_2, Z_3 = R_3, Z_5 = R_5$):</p>
+            $$Z_{in}(s) = \\frac{R_1 \\cdot R_3 \\cdot R_5}{R_2 \\cdot \\left( \\frac{1}{s C_4} \\right)} = s \\cdot \\left( \\frac{R_1 R_3 R_5 C_4}{R_2} \\right) \\equiv s \\cdot L_{eq}$$
+            $$\\mathbf{L_{eq} = \\frac{R_1 \\cdot R_3 \\cdot R_5 \\cdot C_4}{R_2}} \\quad [\\text{Henrios}]$$
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 my-3">
+              <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-950 dark:text-emerald-200 text-xs">
+                <span class="font-bold block mb-1">Dimensionamiento Típico de Laboratorio:</span>
+                Si se eligen todas las resistencias de igual valor ($R_1 = R_2 = R_3 = R_5 = R$):
+                $$\\mathbf{L_{eq} = R^2 \\cdot C_4}$$
+                <span class="text-[11px] block mt-1 text-slate-600 dark:text-slate-300">Ejemplo: Con $R = 1\\text{ k}\\Omega$ y $C_4 = 1\ \\mu\\text{F} \\implies L_{eq} = (1000)^2 \\times 10^{-6} = \\mathbf{1\\text{ H}}$.</span>
+              </div>
+              <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-950 dark:text-blue-200 text-xs">
+                <span class="font-bold block mb-1">Ventajas Frente a Bobinas Reales:</span>
+                <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <li>Factor de mérito sumamente elevado ($Q > 500$).</li>
+                  <li>Sin acoplamiento electromagnético ni captación de zumbido de red.</li>
+                  <li>Sintonía continua del valor de inductancia mediante un potenciómetro ($R_1$).</li>
+                </ul>
+              </div>
+            </div>
 
             <div class="p-3 my-3 rounded-xl bg-cyan-500/10 dark:bg-cyan-950/40 border border-cyan-500/30 text-xs flex items-start gap-2.5">
               <span class="text-base shrink-0">🔗</span>
