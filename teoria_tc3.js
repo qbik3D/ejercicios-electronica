@@ -233,6 +233,68 @@ $$\\mathbf{M(j\\omega) = \\text{Re}[F(j\\omega)] = A(\\omega)}, \\qquad \\mathbf
   </div>
 </div>
 
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Simetría Cuadrantal y Demostración Analítica de $b_0 = \sqrt{b}$ y $a_0 = \sqrt{2b_0 - a}$ (Problema 2.02)</h5>
+<div class="p-3.5 my-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-xs sm:text-sm text-slate-800 dark:text-slate-200 space-y-2">
+  <p>En el análisis espectral y la síntesis de filtros, un polinomio par puro de cuarto orden $F(s) = s^4 + a s^2 + b$ posee <strong>simetría cuadrantal</strong> si sus cuatro raíces son simétricas simultáneamente respecto al eje real y al eje imaginario ($\pm \sigma_0 \pm j\omega_0$). Puede descomponerse como el producto de un polinomio de Hurwitz estricto $P(s)$ por su conjugado par $P(-s)$:</p>
+  $$F(s) = P(s) \\cdot P(-s) \\qquad \\text{donde } P(s) = s^2 + a_0 s + b_0 \\quad (a_0 > 0, \\; b_0 > 0)$$
+  <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs">
+    <strong>Demostración Formal:</strong><br>
+    $$P(s) \\cdot P(-s) = (s^2 + a_0 s + b_0)(s^2 - a_0 s + b_0) = [(s^2 + b_0) + a_0 s] \\cdot [(s^2 + b_0) - a_0 s]$$
+    $$= (s^2 + b_0)^2 - (a_0 s)^2 = s^4 + 2 b_0 s^2 + b_0^2 - a_0^2 s^2 = \\mathbf{s^4 + (2 b_0 - a_0^2) s^2 + b_0^2}$$
+    Igualando coeficientes término a término con $F(s) = s^4 + a s^2 + b$:
+    <ol class="list-decimal pl-5 mt-1 space-y-1 font-sans">
+      <li>Término independiente: $b_0^2 = b \\implies \\mathbf{b_0 = \\sqrt{b}}$ (se elige raíz positiva para estabilidad Hurwitz).</li>
+      <li>Término cuadrático: $2 b_0 - a_0^2 = a \\implies a_0^2 = 2 b_0 - a \\implies \\mathbf{a_0 = \\sqrt{2 b_0 - a} = \\sqrt{2\\sqrt{b} - a}}$.</li>
+      <li><strong>Condición de Realizabilidad:</strong> Para que $a_0$ y $b_0$ sean números reales, se requiere estrictamente que $\\mathbf{b > 0}$ y $\\mathbf{a \\le 2\\sqrt{b}}$.</li>
+    </ol>
+  </div>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Reconstrucción Sistemática desde la Función de Fase $\Phi(\omega)$ (Problema 2.06)</h5>
+<div class="p-3.5 my-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs sm:text-sm text-purple-950 dark:text-purple-200 space-y-2">
+  <p class="mb-1">Cuando la curva de fase en régimen armónico viene dada analíticamente como $\Phi(\omega) = \\arctan\\left(\\frac{\\text{Num}_\\Phi(\\omega)}{\\text{Den}_\\Phi(\\omega)}\\right)$, se reconstruye la función compleja $F(s) = \\frac{P(s)}{Q(s)}$ mediante el siguiente algoritmo:</p>
+  <ol class="list-decimal pl-5 space-y-1">
+    <li>Se expresa la tangente de fase: $\\tan\\Phi(\\omega) = \\frac{\\text{Num}_\\Phi(\\omega)}{\\text{Den}_\\Phi(\\omega)} = \\frac{\\text{Im}[F(j\\omega)]}{\\text{Re}[F(j\\omega)]} = \\left. \\frac{N(s)/j}{M(s)} \\right|_{s=j\\omega}$.</li>
+    <li>Se construye el polinomio complejo sobre el eje imaginario:
+      $$P_\\Phi(j\\omega) = \\text{Den}_\\Phi(\\omega) + j \\cdot \\text{Num}_\\Phi(\\omega)$$
+    </li>
+    <li>Se realiza la continuación analítica a todo el plano complejo $s$ sustituyendo $\\omega = s/j \\iff \\omega^2 = -s^2, \\; \\omega^4 = s^4, \\; j\\omega = s$:
+      $$P_\\Phi(s) = \\left[ \\text{Den}_\\Phi(\\omega) + j \\cdot \\text{Num}_\\Phi(\\omega) \\right]_{\\omega = s/j}$$
+    </li>
+    <li>Se factorizan las raíces de $P_\\Phi(s)$. Por condición de estabilidad asintótica y fase mínima:
+      <ul class="list-disc pl-4 mt-1">
+        <li>Las raíces con $\\text{Re}\\{s\\} < 0$ (SPI) se asignan obligatoriamente al denominador $Q(s)$.</li>
+        <li>Las raíces restantes con signo invertido se asignan al numerador $P(s)$.</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="p-2 rounded bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-800 text-[11px] font-mono mt-1">
+    <strong>Ejemplo de la Cátedra (Prob. 2.06 c):</strong> $\\Phi(\\omega) = \\arctan\\left( \\frac{11\\omega - \\omega^3}{6 - 5\\omega^2 + \\omega^4} \\right)$<br>
+    $P_\\Phi(s) = (s^4 + 5s^2 + 6) + (11s + s^3) = s^4 + s^3 + 5s^2 + 11s + 6 = (s+1)(s+2)(s^2 - 2s + 3)$<br>
+    Polos estables en el SPI: $(s+1)(s+2) = s^2 + 3s + 2$. Factor de numerador: $s^2 + 2s + 3$.<br>
+    Resultado: $\\mathbf{F(s) = K \\cdot \\frac{s^2 + 2s + 3}{s^2 + 3s + 2}}$ (con ganancia $K > 0$ arbitraria).
+  </div>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Síntesis de Inmitancia $Z(s)$ a partir de Respuestas Temporales al Escalón (Problema 1.10)</h5>
+<div class="p-3.5 my-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs sm:text-sm text-emerald-950 dark:text-emerald-200 space-y-2">
+  <p>Cuando se excita un dipolo pasivo con señales escalón unitario de tensión y corriente en el dominio del tiempo:</p>
+  <ul class="list-disc pl-5 space-y-1.5">
+    <li><strong>Excitación con Escalón de Tensión $v(t) = u(t) \\implies V(s) = 1/s$:</strong><br>
+      Si la respuesta de corriente es disipativa decreciente $i(t) = a_1 e^{-t} + a_2 e^{-3t} + a_3$:
+      $$I(s) = \\frac{a_1}{s+1} + \\frac{a_2}{s+3} + \\frac{a_3}{s} \\implies \\mathbf{Y(s) = \\frac{I(s)}{V(s)} = s I(s) = \\frac{a_1 s}{s+1} + \\frac{a_2 s}{s+3} + a_3}$$
+      Esta expresión es exactamente la <strong>Forma Canónica Foster II RC</strong>: una conductancia de entrada $G_0 = a_3$ en paralelo con ramas serie $R_i - C_i$.
+    </li>
+    <li><strong>Excitación con Escalón de Corriente $i(t) = u(t) \\implies I(s) = 1/s$:</strong><br>
+      Si la respuesta de tensión es $e(t) = b_1 e^{-2t} + b_2 e^{-4t} + b_3$:
+      $$E(s) = \\frac{b_1}{s+2} + \\frac{b_2}{s+4} + \\frac{b_3}{s} \\implies \\mathbf{Z(s) = \\frac{E(s)}{I(s)} = s E(s) = \\frac{b_1 s}{s+2} + \\frac{b_2 s}{s+4} + b_3}$$
+      Esta estructura corresponde rigurosamente a <strong>Foster I RL</strong>: una resistencia serie $R_0 = b_3$ en serie con tanques paralelo $R_k \\parallel L_k$.
+    </li>
+    <li><strong>Régimen Permanente en Continua ($s \\to 0$):</strong> Si al aplicar $V_{cc} = 3\\text{ V}$ fluyen $I_{cc} = 4\\text{ A}$, la resistencia estática es $R_{cc} = 3/4\\,\\Omega$. En el modelo temporal: $\\lim_{t \\to \\infty} e(t) = b_3 \\implies \\mathbf{b_3 = 0.75\\,\\Omega}$, y en el modelo de corriente: $\\lim_{t \\to \\infty} i(t) = a_3 \\implies \\mathbf{a_3 = 1.333\\,\\text{S} = 4/3\\,\\Omega^{-1}}$.
+    </li>
+  </ul>
+</div>
+
           `
         },
         {
@@ -428,6 +490,22 @@ $$\\mathbf{|H(j\\omega)|^2 = \\frac{1}{1 + \\epsilon^2 T_n^2\\left( \\frac{\\ome
 <p class="mb-2">El retardo de grupo $\\tau_g(\\omega)$ cuantifica la demora temporal experimentada por la envolvente de una señal modulada al atravesar la red:</p>
 $$\\mathbf{\\tau_g(\\omega) = -\\frac{d\\phi(\\omega)}{d\\omega}}$$
 <p class="text-xs text-slate-600 dark:text-slate-400">Si $\\tau_g(\\omega)$ es constante en la banda de paso, la fase $\\phi(\\omega)$ es estrictamente lineal y la señal no experimenta distorsión de fase (propiedad optimizada por la aproximación de Bessel/Thomson mediante polinomios de Bessel).</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Transformación de Escala en el Plano Complejo: Compresión Frecuencial (Problema 1.09)</h5>
+<div class="p-3 my-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm">
+  <p class="mb-1.5">Si se requiere <strong>comprimir el plano complejo en un factor $k_c < 1$</strong> (por ejemplo, $k_c = 0.5$) sin alterar el nivel de impedancia de la red ($R_0$ constante):</p>
+  $$\\mathbf{s \\to \\frac{s}{k_c} = \\frac{s}{0.5} = 2s} \\iff \\mathbf{\\omega \\to 2\\omega}$$
+  <ul class="list-disc pl-5 space-y-1 text-xs">
+    <li>Todos los polos y ceros se desplazan al doble de su frecuencia original ($p'_k = 2 p_k$).</li>
+    <li>Para mantener la misma impedancia $Z'(s) = Z(2s)$, los componentes reactivos deben reducirse en el factor $k_c$:
+      $$\\mathbf{L' = k_c \\cdot L = 0.5\\,L}, \\qquad \\mathbf{C' = k_c \\cdot C = 0.5\\,C}, \\qquad \\mathbf{R' = R}$$
+    </li>
+    <li><strong>Efecto en la Respuesta Impulsiva $h(t)$:</strong> Por la propiedad de escala temporal de Laplace $\\mathcal{L}^{-1}\\{F(a s)\\} = \\frac{1}{a} f(t/a)$:
+      $$h'(t) = \\frac{1}{k_c} h\\left( \\frac{t}{k_c} \\right) = 2\\,h(2t)$$
+      ¡La respuesta en el tiempo evoluciona el doble de rápido (mitad de tiempo de establecimiento) y con el doble de amplitud instantánea inicial!
+    </li>
+  </ul>
+</div>
 <div class="pt-2 flex justify-end">
   <button onclick="filtrarUnidad('tc3-u1'); volverAEjercicios();" class="text-xs font-mono text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1 font-semibold">
     <span>Practicar ejercicios interactivos de la Unidad 1</span>
@@ -638,6 +716,44 @@ $$\\mathbf{\\tau_g(\\omega) = -\\frac{d\\phi(\\omega)}{d\\omega}}$$
       <li><strong>Margen de Ganancia ($MG$):</strong> Inverso de la magnitud $|G(j\\omega_{180})|$ en la pulsación donde la fase cruza $-180^\\circ$: $MG = \\frac{1}{|G(j\\omega_{180})|}$ ($MG_{\\text{dB}} = -20\\log_{10}|G(j\\omega_{180})|$).</li>
       <li><strong>Margen de Fase ($MF$):</strong> Desfase remanente respecto a $-180^\\circ$ en la pulsación de cruce de ganancia $\\omega_c$ donde $|G(j\\omega_c)| = 1$ (0 dB): $\\mathbf{MF = 180^\\circ + \\phi(\\omega_c)}$.</li>
     </ul>
+  </div>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">4. Lectura Inversa de Diagramas de Bode: dB/década vs. dB/octava y Reconstrucción de Funciones (Problemas 2.11 a 2.18)</h5>
+<div class="p-3.5 my-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm space-y-2">
+  <p>En los exámenes parciales y finales es un problema canónico reconstruir la función analítica $H(s)$ a partir de gráficos asintóticos de magnitud o fase. Para ello es indispensable dominar las equivalencias de pendiente espectral:</p>
+  
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono my-2">
+    <div class="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+      <span class="text-blue-600 dark:text-blue-400 font-bold font-sans">Intervalos de Frecuencia:</span><br>
+      • Décadas: $N_{\\text{dec}} = \\log_{10}\\left(\\frac{\\omega_2}{\\omega_1}\\right)$<br>
+      • Octavas: $N_{\\text{oct}} = \\log_2\\left(\\frac{\\omega_2}{\\omega_1}\\right) = \\frac{\\ln(\\omega_2/\\omega_1)}{\\ln 2} \\approx 3.322\\,N_{\\text{dec}}$
+    </div>
+    <div class="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+      <span class="text-emerald-600 dark:text-emerald-400 font-bold font-sans">Equivalencia de Pendientes:</span><br>
+      • $\\mathbf{\\pm 6\\text{ dB/octava} \\equiv \\pm 20\\text{ dB/década}}$ (1 polo / cero)<br>
+      • $\\mathbf{\\pm 12\\text{ dB/octava} \\equiv \\pm 40\\text{ dB/década}}$ (2 polos / ceros)<br>
+      • $\\mathbf{\\pm 18\\text{ dB/octava} \\equiv \\pm 60\\text{ dB/década}}$ (3 polos / ceros)
+    </div>
+  </div>
+
+  <div class="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 text-xs space-y-1">
+    <strong class="text-slate-900 dark:text-white font-sans">Algoritmo de Deducción Inversa Paso a Paso:</strong>
+    <ol class="list-decimal pl-5 space-y-1">
+      <li><strong>Nivel Asintótico en Baja Frecuencia:</strong> Determinar el valor constante $A_{0\\text{dB}}$ en $\\omega \\to 0$. La ganancia estática es $K_0 = 10^{A_{0\\text{dB}}/20}$. Si arranca con pendiente, existe un factor $s^{\\pm m}$ en el origen.</li>
+      <li><strong>Cambios de Pendiente en Frecuencias de Quiebre $\\omega_k$:</strong> Se calcula la variación $\\Delta p = p_{\\text{posterior}} - p_{\\text{anterior}}$:
+        <ul class="list-disc pl-4 mt-0.5">
+          <li>$\\Delta p = -20\\text{ dB/déc}$ ($-6\\text{ dB/oct}$): Factor en denominador $(1 + s/\\omega_k)$ (Polo simple).</li>
+          <li>$\\Delta p = -40\\text{ dB/déc}$ ($-12\\text{ dB/oct}$): Polo doble $(1 + s/\\omega_k)^2$ o factor cuadrático subamortiguado $\\left(1 + \\frac{s}{Q\\omega_k} + \\frac{s^2}{\\omega_k^2}\\right)$.</li>
+          <li>$\\Delta p = +20\\text{ dB/déc}$ ($+6\\text{ dB/oct}$): Factor en numerador $(1 + s/\\omega_k)$ (Cero simple).</li>
+          <li>Caída abrupta a cero $-\\infty\\text{ dB}$ (Notch): Par de ceros imaginarios puros $(s^2 + \\omega_z^2)$.</li>
+        </ul>
+      </li>
+      <li><strong>Factor de Calidad $Q$ y Sobretiro Resonante (Pico de Resonancia):</strong>
+        El pico de magnitud sobre la asíntota plana ocurre en $\\omega_r = \\omega_0 \\sqrt{1 - 1/(2Q^2)}$ con valor:
+        $$M_p = \\frac{Q}{\\sqrt{1 - 1/(4Q^2)}} \\implies \\text{Si } Q \\gg 1, \\quad M_p \\approx Q \\quad (M_{p,\\text{dB}} \\approx 20\\log_{10} Q)$$
+      </li>
+    </ol>
   </div>
 </div>
 
@@ -1577,6 +1693,114 @@ donde $g = 1/R_g$ es la conductancia de giración y $R_g$ la resistencia de gira
 </div>
 
           `
+        },
+        {
+          id: 'tc3-u2-linealidad-saturacion-bartlett',
+          titulo: '2.7 Límites de Linealidad y Saturación en A.O. y Teorema de Bisección de Bartlett con Fuentes',
+          contenido: `
+<p class="mb-3">En el Trabajo Práctico Nº 1 de la cátedra se estudian dos problemáticas cardinales en el diseño y análisis circuital: la determinación analítica de los <strong>umbrales de saturación y zonas de linealidad en amplificadores operacionales</strong>, y la resolución simplificada de redes simétricas complejas mediante el <strong>Teorema de Bisección de Bartlett con fuentes</strong>.</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Límites de Linealidad y Umbrales de Saturación en A.O. (Problemas 1.13 a 1.23)</h5>
+<p class="mb-2 text-xs sm:text-sm">Todo amplificador operacional real alimentado con tensiones $+V_{CC}$ y $-V_{EE}$ posee una excursión de salida físicamente acotada entre sus tensiones de saturación: $\\mathbf{-V_{sat} \\le V_o \\le +V_{sat}}$ (o $-V_{EE} \\le V_o \\le +V_{CC}$). Mientras la tensión de salida permanezca dentro de este intervalo, el A.O. opera en su <strong>zona lineal</strong> y rige el principio del cortocircuito virtual ($V^+ = V^-$ con $I^+ = I^- = 0$).</p>
+
+<div class="p-4 my-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs sm:text-sm text-slate-800 dark:text-slate-200 space-y-2">
+  <h6 class="font-bold text-xs uppercase tracking-wider text-amber-700 dark:text-amber-300 font-mono">
+    ⚡ Metodología Sistemática de Cálculo de Umbrales de Saturación
+  </h6>
+  <ol class="list-decimal pl-5 space-y-1.5 text-xs">
+    <li><strong>Ecuación de Salida en Zona Lineal:</strong> Asumiendo cortocircuito virtual ($V^- = V^+$), se expresa analíticamente la tensión de salida $V_o$ en función de todas las fuentes independientes de excitación y de los parámetros del circuito (resistencia variable $R_f$, potenciómetro $\\alpha$, etc.):
+      $$V_o = f(V_1, V_2, \\dots, R_f, \\alpha)$$
+    </li>
+    <li><strong>Condición de No Saturación:</strong> Se impone la doble desigualdad estricta:
+      $$\\mathbf{-V_{sat} \\le f(V_1, V_2, \\dots, R_f, \\alpha) \\le +V_{sat}}$$
+    </li>
+    <li><strong>Despeje del Rango Operativo Permitido:</strong>
+      <ul class="list-disc pl-4 mt-1 space-y-1">
+        <li><strong>Rango de Tensión de Entrada (ej. Prob. 1.14, 1.17):</strong> Fijadas las demás fuentes, se aísla la variable $V_g$:
+          $$V_{g,\\min} \\le V_g \\le V_{g,\\max}$$
+        </li>
+        <li><strong>Resistencia Crítica de Realimentación (ej. Prob. 1.16, 1.23):</strong> Si la ganancia crece proporcionalmente con $R_f$ ($V_o = -\\frac{R_f}{R_1} V_{in}$):
+          $$R_f \\le R_{f,\\text{crit}} = \\frac{V_{sat}}{|V_{in}|} R_1$$
+        </li>
+        <li><strong>Potenciómetro o Razón $\\alpha$ (ej. Prob. 1.13):</strong> Se evalúa la función en los extremos del recorrido físico $\\alpha \\in [\\alpha_{\\min}, \\alpha_{\\max}]$ para verificar si la saturación se produce antes de agotar el recorrido mecánico del cursor.</li>
+      </ul>
+    </li>
+  </ol>
+</div>
+
+<div class="p-3 my-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs">
+  <span class="font-bold text-blue-600 dark:text-blue-400 font-mono">Sensibilidad Térmica en Puentes Activos (Problemas 1.37, 1.38, 1.39):</span>
+  Cuando se conectan sensores resistivos en puente de Wheatstone con amplificador diferencial, una variación térmica $\\Delta R = R\\,\\epsilon$ induce un desbalance:
+  $$V_o = V_{ref} \\cdot \\frac{R_F}{R} \\cdot \\frac{\\epsilon}{2 + \\epsilon} \\approx V_{ref} \\cdot \\frac{R_F}{2R} \\cdot \\epsilon$$
+  El error relativo al utilizar la expresión linealizada aproximada frente a la exacta es:
+  $$\\mathbf{\\text{Error}\\% = \\left| \\frac{\\text{Aprox} - \\text{Exacta}}{\\text{Exacta}} \\right| \\times 100\\% = \\frac{\\epsilon}{2} \\times 100\\%}$$
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Teorema de Bisección de Bartlett para Redes Simétricas con Fuentes (Problemas 1.25 y 1.26)</h5>
+<p class="mb-2 text-xs sm:text-sm">Cuando una red lineal presenta <strong>simetría geométrica y topológica respecto a un plano medio</strong> y es excitada por fuentes arbitrarias, el cálculo de corrientes y tensiones en cada rama se simplifica descomponiendo las excitaciones en <strong>Modo Común (Par)</strong> y <strong>Modo Diferencial (Impar)</strong>:</p>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3 text-xs sm:text-sm">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+    <div class="font-bold text-blue-600 dark:text-blue-400 font-mono">Modo Común / Par ($V_c = \\frac{V_1 + V_2}{2}$)</div>
+    <p>Fuentes iguales en magnitud y con la misma fase en ambos extremos simétricos ($V_1 = V_2 = V_c$).</p>
+    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-400 text-xs">
+      <li>Por simetría, los potenciales a ambos lados del plano medio son estrictamente iguales: $V(x) = V(-x)$.</li>
+      <li><strong>Ninguna corriente transversal puede cruzar el plano de simetría:</strong> $I_{\\text{plano}} = 0$.</li>
+      <li><strong>Regla de Bisección Par:</strong> Se corta la red por el plano medio dejando todos los conductores que lo cruzan en <strong>CIRCUITO ABIERTO</strong>. Toda resistencia que quede cruzando el plano se descompone en dos resistencias en serie de valor $R/2$ y se abre el nodo central.</li>
+    </ul>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+    <div class="font-bold text-rose-600 dark:text-rose-400 font-mono">Modo Diferencial / Impar ($V_d = \\frac{V_1 - V_2}{2}$)</div>
+    <p>Fuentes iguales en magnitud pero con polaridad invertida en oposición ($V_1 = -V_2 = V_d$).</p>
+    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-400 text-xs">
+      <li>Por antisimetría, el potencial en el plano medio es idénticamente nulo: $V_{\\text{plano}} \\equiv 0\\text{ V}$.</li>
+      <li><strong>Regla de Bisección Impar:</strong> Todos los nodos sobre el plano medio se conectan directamente a <strong>MASA / CORTOCIRCUITO VIRTUAL</strong>. Las resistencias transversales de valor $R$ quedan cortocircuitadas en su punto medio ($R/2$ a masa).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="p-3.5 my-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs sm:text-sm text-emerald-950 dark:text-emerald-200 space-y-1">
+  <span class="font-bold font-mono">Superposición Final de Corrientes:</span>
+  Cualquier corriente de rama en la red completa resulta de sumar algebraicamente las corrientes calculadas en las dos semirredes independientes de bisección:
+  $$\\mathbf{I_k = I_{k,\\text{común}} + I_{k,\\text{dif}}}$$
+  Este método evita resolver sistemas de 4 o 5 ecuaciones lineales reduciéndolos a dos mallas simples de 1 o 2 componentes.
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">3. Topologías Activas Específicas de la Cátedra (TP Nº 1)</h5>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3 text-xs sm:text-sm">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-purple-600 dark:text-purple-400 font-mono">Bomba de Howland / Transconductancia (Prob. 1.36)</span>
+    <p>Convierte una tensión de entrada $V_i$ en una corriente de carga $I_L$ totalmente independiente de la impedancia de carga $Z_L$.</p>
+    $$\\text{Condición de puente: } \\frac{R_2}{R_1} = \\frac{R_4}{R_3} \\implies \\mathbf{I_L = - \\frac{V_i}{R_3} \\cdot \\frac{R_2}{R_1}}$$
+    <p class="text-slate-500 text-xs">Impedancia de salida de Thevenin equivalente infinita ($Z_{out} \\to \\infty$).</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-cyan-600 dark:text-cyan-400 font-mono">Integrador Doble Activo (Prob. 1.46)</span>
+    <p>Emplea una red en T resistiva en la entrada y una red en T capacitiva en la realimentación con un solo amplificador operacional:</p>
+    $$\\mathbf{\\frac{V_2(s)}{V_1(s)} = - \\frac{1}{s^2 R^2 C^2}}$$
+    <p class="text-slate-500 text-xs">Proporciona un doble polo en el origen ($s^2$) con rotación de fase de $-180^\\circ$ y pendiente de atenuación de $-40\\text{ dB/década}$.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-amber-600 dark:text-amber-400 font-mono">Integrador Diferencial Activo (Prob. 1.47)</span>
+    <p>Integra la diferencia entre dos señales analógicas flotantes $V_2(t) - V_1(t)$:</p>
+    $$\\text{Si } R_1 C_1 = R_2 C_2 = \\tau \\implies \\mathbf{V_o(s) = \\frac{1}{s \\tau} [V_2(s) - V_1(s)]}$$
+    <p class="text-slate-500 text-xs">Rechaza completamente señales en modo común de continua y alterna.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-rose-600 dark:text-rose-400 font-mono">Lazo con Red T para Ultra-Alta Ganancia (Prob. 1.40)</span>
+    <p>Para lograr ganancias colosales (ej. $100\\text{ dB} = 10^5$) con impedancia de entrada $R_{in} = 1\\text{ M}\\Omega$, una resistencia serie de realimentación requeriría $100\\text{ G}\\Omega$ (imposible físicamente). Se utiliza una red T con derivación a masa $R_4$:</p>
+    $$\\mathbf{A_v = - \\frac{R_2}{R_1} \\left( 1 + \\frac{R_3}{R_4} \\right) - \\frac{R_3}{R_1}}$$
+    <p class="text-slate-500 text-xs">Permite fijar $A_v = 10^5$ utilizando resistencias estándar menores a $500\\text{ k}\\Omega$.</p>
+  </div>
+</div>
+`
+        }
+
+          `
         }
       ]
     },
@@ -2418,15 +2642,28 @@ $$Z(s) = \\frac{1}{s C_1} + \\cfrac{1}{\\frac{1}{s L_2} + \\cfrac{1}{\\frac{1}{s
 
 
           
-<div class="p-3 my-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-950 dark:text-cyan-200">
+<div class="p-4 my-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-950 dark:text-cyan-200">
   <h6 class="font-bold text-xs uppercase tracking-wider mb-1 flex items-center gap-1.5">
-    <span>🔍</span> Remoción Total vs. Remoción Parcial de Polos y Dipolos No Canónicos
+    <span>🔍</span> Remoción Total vs. Remoción Parcial de Polos y Generación de Ceros de Transmisión
   </h6>
   <p class="text-xs mb-2">En la síntesis canónica de Foster y Cauer se efectúa la <strong>remoción total</strong> de un polo en $s = j\\omega_i$, sustrayendo todo su residuo $k_i = \\lim_{s \\to j\\omega_i} \\frac{s^2 + \\omega_i^2}{s} Z(s)$, lo que deja a la función remanente sin ningún polo en esa frecuencia y con el menor grado polinómico posible (red canónica con número mínimo estricto de componentes).</p>
   <p class="text-xs mb-2">Por el contrario, en una <strong>Remoción Parcial de Polo</strong>, se sustrae únicamente una fracción del residuo $0 < k_i' < k_i$ (o en $\\omega = \\infty$ una inductancia menor $L' < L_\\infty$, o en $\\omega = 0$ una capacidad menor):
   $$Z_{rem}(s) = Z(s) - \\frac{2 k_i' s}{s^2 + \\omega_i^2}$$
   El residuo remanente $k_i - k_i' > 0$ garantiza que $Z_{rem}(s)$ <strong>siga siendo una Función Real Positiva (PR)</strong>.</p>
-  <p class="text-xs"><strong>Objetivo Cardinal:</strong> Al restar $k_i'$, la curva de reactancia o susceptancia desciende de forma controlada, <strong>forzando a que la función remanente tenga un cero de transmisión en una pulsación arbitraria prefijada $\\omega_z$</strong>: $Z_{rem}(j\\omega_z) = 0$. Luego, al invertir $Y_{rem}(s) = 1/Z_{rem}(s)$, aparece un polo en $\\omega_z$ que se remueve totalmente como un tanque resonante serie LC. Este proceso engendra <strong>dipolos no canónicos</strong> (con más componentes que el grado mínimo), indispensables para satisfacer ceros de atenuación específicos y absorber capacidades parásitas de montaje.</p>
+  <p class="text-xs mb-3"><strong>Objetivo Cardinal:</strong> Al restar $k_i'$, la curva de reactancia o susceptancia desciende de forma controlada, <strong>forzando a que la función remanente tenga un cero de transmisión en una pulsación arbitraria prefijada $\\omega_z$</strong>: $Z_{rem}(j\\omega_z) = 0$. Luego, al invertir $Y_{rem}(s) = 1/Z_{rem}(s)$, aparece un polo en $\\omega_z$ que se remueve totalmente como un tanque resonante serie LC. Este proceso engendra <strong>dipolos no canónicos</strong> (con más componentes que el grado mínimo), indispensables para satisfacer ceros de atenuación específicos y absorber capacidades parásitas de montaje.</p>
+
+  <div class="p-3 rounded-lg bg-white dark:bg-slate-900 border border-cyan-500/30 text-xs text-slate-800 dark:text-slate-200 space-y-2">
+    <strong class="text-cyan-700 dark:text-cyan-300 font-mono text-[11px] uppercase tracking-wider">
+      📊 Diagrama Gráfico de Remociones Sucesivas y Corrimiento de Ceros (Problemas 3.08 y 3.26)
+    </strong>
+    <p>La cátedra utiliza diagramas de ejes horizontales superpuestos para representar la secuencia de síntesis:</p>
+    <ul class="list-disc pl-5 space-y-1">
+      <li><strong>Ejes Alternados:</strong> Se representan sucesivamente los ejes de frecuencias para $Z_1(s), Y_2(s), Z_3(s), Y_4(s), \\dots$</li>
+      <li><strong>Simbología:</strong> Los polos se representan con una cruz ($\\times$) y los ceros con un círculo ($\\circ$).</li>
+      <li><strong>Corrimiento de Ceros (Zero Shifting):</strong> Al sustraer un resistor $R_1$ o un elemento reactivo parcial serie, la curva desciende y <em>cada cero se desplaza en dirección al polo adyacente</em> (flecha curva en el gráfico).</li>
+      <li><strong>Cero Creado:</strong> Cuando el cero alcanza exactamente la posición prefijada (por ejemplo $s = -0.59$ o $s = \\pm j1$), la función remanente se invierte a admitancia y el cero se convierte en un <strong>polo privado</strong>, que se remueve totalmente como una rama resonante en derivación.</li>
+    </ul>
+  </div>
 </div>
 `
         },
@@ -3533,6 +3770,32 @@ $$\\mathbf{Z_a = Z_{cc\\text{-medio}}}, \\qquad \\mathbf{Z_b = Z_{ca\\text{-medi
 <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-3">donde $Z_{cc\\text{-medio}}$ es la impedancia de entrada vista desde el puerto 1 cuando el plano de simetría geométrico del circuito se cortocircuita a tierra, y $Z_{ca\\text{-medio}}$ es la impedancia vista cuando el plano de simetría se deja en circuito abierto. Los parámetros de impedancia del cuadripolo completo resultan inmediatamente:</p>
 $$z_{11} = z_{22} = \\frac{Z_b + Z_a}{2}, \\qquad z_{12} = z_{21} = \\frac{Z_b - Z_a}{2}$$
 
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Redes en Celosía (Lattice) Simétricas y Equivalencia con Redes Desbalanceadas (Problemas 4.03, 4.10, 4.14, 4.54)</h5>
+<div class="p-3.5 my-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm space-y-2">
+  <p>Una <strong>red en celosía simétrica (Lattice)</strong> está conformada por dos impedancias en las ramas serie superiores e inferiores ($Z_A$) y dos impedancias en las diagonales cruzadas ($Z_B$). Presenta propiedades matemáticas de extraordinaria relevancia:</p>
+  <ul class="list-disc pl-5 space-y-1">
+    <li><strong>Parámetros de Admitancia:</strong> $y_{11} = y_{22} = \\frac{Y_A + Y_B}{2}, \\quad y_{12} = y_{21} = \\frac{Y_A - Y_B}{2}$ (con $Y_A = 1/Z_A, \\; Y_B = 1/Z_B$).</li>
+    <li><strong>Transferencia de Tensión en Vacío:</strong>
+      $$\\mathbf{T_v(s) = \\left. \\frac{V_2}{V_1} \\right|_{I_2=0} = \\frac{z_{21}}{z_{11}} = \\frac{Z_B - Z_A}{Z_B + Z_A} = \\frac{Y_A - Y_B}{Y_A + Y_B}}$$
+    </li>
+    <li><strong>Condición de Fase No Mínima:</strong> Si $Z_B - Z_A$ posee raíces en el semiplano derecho, la red en celosía sintetiza funciones de transferencia con ceros en el semiplano derecho (rotadores de fase y ecualizadores de retardo) <em>utilizando únicamente componentes pasivos sin amplificadores activos</em>.</li>
+    <li><strong>Condición de Red Recíproca de Resistencia Constante ($Z_A Z_B = R_0^2$ - Problema 5.02):</strong><br>
+      Si el producto de impedancias verifica $Z_A(s) \\cdot Z_B(s) = R_0^2$, entonces la impedancia de entrada conectando una carga pasiva $R_L = R_0$ en el puerto 2 es <strong>rigurosamente constante e igual a $R_0$ para todas las frecuencias</strong>:
+      $$\\mathbf{Z_{in}(s) \\equiv R_0} \\qquad \\forall s \\in \\mathbb{C}$$
+      y la ganancia operacional de tensión es: $\\mathbf{\\frac{V_2}{V_1} = \\frac{R_0 - Z_A(s)}{R_0 + Z_A(s)}}$.
+    </li>
+  </ul>
+
+  <div class="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs mt-2">
+    <strong class="text-indigo-600 dark:text-indigo-400 font-mono">Transformación de Celosía Balanceada a Redes Desbalanceadas Equivalentes:</strong>
+    <p class="mt-1">Como una celosía pura posee 4 terminales flotantes sin masa común (red balanceada), para implementarla con masa común (desbalanceada) se emplean las siguientes transformaciones:</p>
+    <ul class="list-disc pl-4 mt-1 space-y-1 text-slate-600 dark:text-slate-400">
+      <li><strong>Equivalente en T Simétrica:</strong> Ramas serie $Z_A$, y rama central de derivación a masa $\\mathbf{Z_{\\text{shunt}} = \\frac{Z_B - Z_A}{2}}$. (Físicamente realizable con elementos pasivos si $\\frac{Z_B - Z_A}{2}$ es PR).</li>
+      <li><strong>Equivalente en T Puenteada (Bridged-T - Problema 4.10):</strong> Si se extrae una resistencia $R_0$ de ambas ramas ($Z_A = R_0, \\; Z_B = R_0 + Z_3$), se obtiene una T puenteada con dos resistencias $R_0$ en serie, un puente superior de impedancia $Z_B - Z_A$, y una derivación inferior.</li>
+    </ul>
+  </div>
+</div>
+
           `
         },
         {
@@ -3596,6 +3859,92 @@ $$z_{11} = z_{22} = \\frac{Z_b + Z_a}{2}, \\qquad z_{12} = z_{21} = \\frac{Z_b -
               </button>
             </div>
           `
+        },
+        {
+          id: 'tc3-u4-sintesis-activa-estructuras',
+          titulo: '4.6 Estructuras Activas de Síntesis de Transferencias: Yanagisawa, Kuh, Mathews-Seifert, Lovering y Mitra',
+          contenido: `
+<p class="mb-3">En el Trabajo Práctico Nº 4 y Nº 5 de la cátedra se estudian las <strong>estructuras canónicas de síntesis activa de funciones de transferencia</strong>. Permiten implementar funciones racionales con polos y ceros complejos conjugados arbitrarios prescindiendo enteramente de inductores voluminosos, empleando exclusivamente <strong>resistencias, capacitores y bloques activos (INIC, fuentes dependientes y amplificadores operacionales)</strong>.</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Estructura de Yanagisawa (Problemas 4.22 y 4.28b)</h5>
+<p class="mb-2 text-xs sm:text-sm">Propuesta por Takeshi Yanagisawa en 1957, esta topología interconecta cuatro admitancias pasivas $RC$ ($Y_A, Y_B, Y_C, Y_D$) con un <strong>Conversor de Impedancia Negativa de Corriente (INIC)</strong> con razón de conversión $k = 1$ ($V_1 = V_2, \\; I_1 = -I_2$):</p>
+
+<div class="p-4 my-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-950 dark:text-purple-200">
+  <h6 class="font-bold text-xs uppercase tracking-wider mb-1 font-mono">
+    ⚡ Teorema y Ecuación Fundamental de Yanagisawa
+  </h6>
+  $$\\mathbf{\\frac{V_2}{V_1} = \\frac{Y_A(s) - Y_B(s)}{Y_C(s) - Y_D(s)}}$$
+  <p class="text-xs mt-2">La función de transferencia de tensión resulta del cociente de la diferencia entre dos pares de admitancias pasivas independientes.</p>
+</div>
+
+<div class="p-3.5 my-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm space-y-2">
+  <strong class="text-slate-900 dark:text-white font-mono text-xs uppercase tracking-wider">
+    Algoritmo Sistemático de Síntesis por Yanagisawa (ej. Problema 4.22)
+  </strong>
+  <p>Dada la función de transferencia objetivo $T_v(s) = \\frac{N(s)}{D(s)} = \\frac{1}{s^3 + 2s^2 + 2s + 1}$:</p>
+  <ol class="list-decimal pl-5 space-y-1 text-xs">
+    <li><strong>Elección del Polinomio Auxiliar $P(s)$:</strong> Se selecciona un polinomio mónico $P(s)$ cuyas raíces sean reales, simples y negativas (para que los cocientes pertenezcan a la clase de admitancias realizables $RC$). El grado de $P(s)$ debe ser igual o superior al mayor grado entre $N(s)$ y $D(s)$. Para tercer orden: $P(s) = (s+1)(s+2)$.</li>
+    <li><strong>Descomposición en Fracciones Simples de $Y_{num} = \\frac{N(s)}{P(s)}$ e $Y_{den} = \\frac{D(s)}{P(s)}$:</strong>
+      $$\\frac{N(s)}{P(s)} = Y_A(s) - Y_B(s), \\qquad \\frac{D(s)}{P(s)} = Y_C(s) - Y_D(s)$$
+    </li>
+    <li><strong>Separación por Signo de Residuos:</strong>
+      <ul class="list-disc pl-4 mt-0.5">
+        <li>Todos los términos con residuos positivos se agrupan en $Y_A(s)$ e $Y_C(s)$.</li>
+        <li>Todos los términos con residuos negativos se agrupan en $Y_B(s)$ e $Y_D(s)$ (con signo positivo tras el signo menos).</li>
+      </ul>
+    </li>
+    <li><strong>Realización Pasiva:</strong> Cada una de las cuatro admitancias $Y_A, Y_B, Y_C, Y_D$ satisface rigurosamente los criterios de realizabilidad de Foster/Cauer $RC$, obteniéndose el circuito completo sin ninguna inductancia.</li>
+  </ol>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Estructuras Activas de Transferencia del Problema 4.28 (Kuh, Mathews-Seifert, Lovering y Mitra)</h5>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3 text-xs sm:text-sm">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-blue-600 dark:text-blue-400 font-mono">Estructura de Kuh (Prob. 4.28a)</span>
+    <p>Utiliza una fuente de tensión dependiente $(1+A)V_2$ que realimenta la salida sobre un cuadripolo pasivo caracterizado por parámetros $[y]$:</p>
+    $$\\mathbf{\\frac{V_2}{I_1} = \\frac{-y_{21}}{y_{22} - A \\cdot y_{22}'}}$$
+    <p class="text-slate-500 text-xs">Ajustando la ganancia $A$ se cancela la disipación resistiva interna, logrando polos con factores de calidad $Q$ muy elevados.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-indigo-600 dark:text-indigo-400 font-mono">Estructura de Mathews-Seifert (Prob. 4.28c)</span>
+    <p>Emplea un amplificador operacional en configuración diferencial con fuentes controladas proporcionales $-k_1 V_1$ y $-k_2 V_2$ conectadas a los nodos de polarización pasiva:</p>
+    $$\\mathbf{\\frac{V_2}{V_1} = \\frac{Y_A - k_1 Y_B}{Y_C - k_2 Y_D}}$$
+    <p class="text-slate-500 text-xs">Otorga dos grados de libertad independientes para fijar ceros y polos por separado.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-rose-600 dark:text-rose-400 font-mono">Estructura de Lovering (Prob. 4.28d)</span>
+    <p>Topología simétrica con 2 amplificadores operacionales en lazo cruzado con admitancias de realimentación $Y_A, Y_B, Y_C, Y_D$:</p>
+    $$\\mathbf{\\frac{V_2}{V_1} = - \\frac{Y_A Y_C}{Y_B Y_D}}$$
+    <p class="text-slate-500 text-xs">Excepcional estabilidad de fase y sensibilidad paramétrica mínima frente a envejecimiento de componentes.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <span class="font-bold text-emerald-600 dark:text-emerald-400 font-mono">Estructura de Sanjit Mitra (Prob. 4.28e)</span>
+    <p>Arquitectura multirrama activa con Op-Amp ideal y matriz de admitancias puenteadas en cruz:</p>
+    $$\\mathbf{\\frac{V_2}{V_1} = \\frac{Y_A Y_F - Y_B Y_E}{Y_C Y_F - Y_D Y_E}}$$
+    <p class="text-slate-500 text-xs">Permite sintetizar funciones de red bicuadráticas generales (Pasa-Bajos, Pasa-Altos, Pasa-Banda, Notch y All-Pass).</p>
+  </div>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">3. Filtros Activos de Segundo Orden y Filtro Notch Doble T (Problemas 4.30 a 4.40, 5.05, 5.07)</h5>
+<div class="space-y-3 my-3 text-xs sm:text-sm">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+    <span class="font-bold text-cyan-600 dark:text-cyan-400 font-mono">Filtro Doble T Simétrico Notch (Elimina-Banda - Problema 5.05):</span>
+    <p class="mt-1">Compuesto por dos ramas en T conectadas en paralelo entre la entrada y la salida: una T pasa-bajos ($R - R$ con derivación a masa $2C$) y una T pasa-altos ($C - C$ con derivación a masa $R/2$):</p>
+    $$\\mathbf{H(s) = \\frac{s^2 + \\omega_0^2}{s^2 + 4\\omega_0 s + \\omega_0^2}} \\qquad \\text{donde } \\mathbf{\\omega_0 = \\frac{1}{R C}}$$
+    <p class="text-slate-600 dark:text-slate-400 mt-1">A la pulsación de sintonía $\\omega = \\omega_0$, la transferencia se anula rigurosamente: $|H(j\\omega_0)| = 0$ ($-\\infty\\text{ dB}$, muesca o *notch* perfecto). Su factor de calidad pasivo es bajo ($Q = 0.25$). Para elevar el $Q$, se aplica un seguidor de tensión activo (bootstrap) que conecta el nodo común de las derivaciones a la salida con ganancia $K$, logrando factores de mérito sintonizables $Q > 50$.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+    <span class="font-bold text-amber-600 dark:text-amber-400 font-mono">Efecto de la Ganancia Finita $A$ del Op-Amp en Filtros Sallen-Key (Problema 5.07):</span>
+    <p class="mt-1">Si el amplificador operacional no es ideal y posee ganancia de lazo abierto real finita $A(s) = A_0$ o $A(s) = \\frac{A_0}{1 + s/\\omega_b}$ con $V_o = A (V^+ - V^-)$:</p>
+    $$\\mathbf{T_v(s) = \\frac{K \\cdot \\omega_0^2}{s^2 + \\frac{\\omega_0}{Q_{eff}} s + \\omega_{0,eff}^2 + \\frac{1}{A} \\cdot D_A(s)}}$$
+    <p class="text-slate-600 dark:text-slate-400 mt-1">La ganancia finita $A$ desplaza los polos hacia el semiplano derecho (disminuyendo el amortiguamiento efectivo $\\xi$), reduce la frecuencia de corte real $\\omega_{0,eff} < \\omega_0$ e introduce un pico de sobretiro no deseado cerca de la banda de corte.</p>
+  </div>
+</div>
+`
         }
       ]
     },
@@ -3656,6 +4005,218 @@ $$z_{11} = z_{22} = \\frac{Z_b + Z_a}{2}, \\qquad z_{12} = z_{21} = \\frac{Z_b -
               </button>
             </div>
           `
+        },
+        {
+          id: 'tc3-u5-filtros-imagen-zobel-atenuadores',
+          titulo: '5.3 Filtros por Parámetros Imagen: Células k-Constante, Derivadas-m de Zobel y Redes Atenuadoras',
+          contenido: `
+<p class="mb-3">En el Trabajo Práctico Nº 6 de la cátedra se desarrolla la <strong>teoría clásica de filtros pasivos por parámetros imagen</strong> (propuesta originalmente por Otto Zobel y George Campbell en Bell Labs) y el diseño analítico de <strong>redes atenuadoras resistivas</strong> para adaptación de potencia y desacoplo de etapas.</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Filtros Prototipo k-Constante (Problema 6.11a)</h5>
+<p class="mb-2 text-xs sm:text-sm">Un filtro reactivo simétrico en escalera es de <strong>tipo k-constante</strong> si el producto de las impedancias de rama serie ($Z_1$) y derivación ($Z_2$) es independiente de la frecuencia:</p>
+$$\\mathbf{Z_1(s) \\cdot Z_2(s) = k^2 = R_0^2} \\qquad \\forall \\omega$$
+<p class="text-xs text-slate-600 dark:text-slate-400 mb-2">Para el filtro prototipo pasa-bajos clásico: $Z_1(s) = s L$ (inductor serie) y $Z_2(s) = \\frac{1}{s C}$ (capacitor shunt):</p>
+$$Z_1(s) Z_2(s) = (s L) \\left( \\frac{1}{s C} \\right) = \\frac{L}{C} = R_0^2 \\implies \\mathbf{R_0 = \\sqrt{\\frac{L}{C}} = k}$$
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3 text-xs sm:text-sm">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <div class="font-bold text-blue-600 dark:text-blue-400 font-mono">Impedancias Imagen en T y en Π</div>
+    $$\\mathbf{Z_{0T}(\\omega) = R_0 \\sqrt{1 - \\left(\\frac{\\omega}{\\omega_c}\\right)^2}}$$
+    $$\\mathbf{Z_{0\\Pi}(\\omega) = \\frac{R_0}{\\sqrt{1 - \\left(\\frac{\\omega}{\\omega_c}\\right)^2}}}$$
+    <p class="text-slate-500 text-xs">Pulsación angular de corte: $\\mathbf{\\omega_c = \\frac{2}{\\sqrt{L C}}}$.</p>
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+    <div class="font-bold text-indigo-600 dark:text-indigo-400 font-mono">Constante de Propagación Imagen θ = α + jβ</div>
+    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-400 text-xs">
+      <li><strong>Banda de Paso ($\omega \le \omega_c$):</strong> Atenuación nula $\\alpha = 0$, desfasaje $\\beta = 2\\arcsin(\\omega/\\omega_c)$.</li>
+      <li><strong>Banda Atenuada ($\omega > \omega_c$):</strong> Atenuación $\\alpha = 2\\operatorname{arcosh}(\\omega/\\omega_c)$ [Np], desfasaje fijo $\\beta = \\pi$.</li>
+    </ul>
+  </div>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Células Derivadas-m de Zobel (Problema 6.11 b y c)</h5>
+<p class="mb-2 text-xs sm:text-sm">Los filtros k-constante presentan dos severas desventajas prácticas: su atenuación crece muy lentamente fuera de la banda de corte y su impedancia imagen varía drásticamente con $\\omega$, degradando la adaptación ante resistencias fijas $R_0$. Zobel resolvió ambos problemas introduciendo un parámetro de diseño adimensional $\\mathbf{m \\in (0, 1)}$:</p>
+
+<div class="p-4 my-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-950 dark:text-emerald-200 text-xs sm:text-sm space-y-2">
+  <h6 class="font-bold text-xs uppercase tracking-wider mb-1 font-mono">
+    ⚡ Fórmulas de Transformación Derivada-m (Sección en T)
+  </h6>
+  <ul class="list-disc pl-5 space-y-1">
+    <li><strong>Ramas Serie:</strong> $\\mathbf{Z_{1m} = m \\cdot Z_1 = m s L}$ (dos semiramas de inductancia $\\frac{m}{2} L$).</li>
+    <li><strong>Rama de Derivación (Shunt):</strong> Serie de un inductor con un capacitor:
+      $$\\mathbf{Z_{2m} = \\frac{1 - m^2}{4m} Z_1 + \\frac{1}{m} Z_2 = s \\left( \\frac{1 - m^2}{4m} L \\right) + \\frac{1}{s (m C)}}$$
+    </li>
+    <li><strong>Pulsación de Atenuación Infinita (Cero de Transmisión $\\omega_\\infty$):</strong> La rama de derivación resuena en serie anulando su impedancia ($Z_{2m}(j\\omega_\\infty) = 0$), provocando una caída a atenuación infinita:
+      $$\\mathbf{\\omega_\\infty = \\frac{\\omega_c}{\\sqrt{1 - m^2}}} \\implies \\mathbf{m = \\sqrt{1 - \\left( \\frac{\\omega_c}{\\omega_\\infty} \\right)^2}}$$
+    </li>
+    <li><strong>Adaptación Óptima con $m = 0.6$:</strong> Si se utiliza una semisección con $\\mathbf{m \\approx 0.6}$ como terminación hacia la carga, la impedancia imagen $Z_{0m}(\\omega)$ se mantiene prácticamente plana y puramente resistiva ($Z_{0m} \\approx R_0$) dentro de un $\\pm 4\\%$ en el $90\\%$ de la banda pasante.</li>
+  </ul>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">3. Redes Atenuadoras Pasivas (Problemas 6.01, 6.09, 6.10)</h5>
+<p class="mb-2 text-xs sm:text-sm">Un atenuador es un cuadripolo resistivo puro simétrico diseñado para reducir el nivel de potencia en un factor prescrito $N = V_1 / V_2 = 10^{\\alpha_{\\text{dB}}/20} > 1$ manteniendo la adaptación de impedancia característica $R_0$ en ambos puertos:</p>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 my-3 text-xs sm:text-sm font-mono">
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+    <div class="font-bold text-blue-600 dark:text-blue-400 font-sans mb-1">Atenuador en T Simétrico</div>
+    $$R_1 = R_0 \\frac{N - 1}{N + 1} \\quad (\\text{ramas serie})$$
+    $$R_2 = R_0 \\frac{2 N}{N^2 - 1} \\quad (\\text{rama derivación})$$
+  </div>
+
+  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+    <div class="font-bold text-indigo-600 dark:text-indigo-400 font-sans mb-1">Atenuador en Π Simétrico</div>
+    $$R_1 = R_0 \\frac{N + 1}{N - 1} \\quad (\\text{ramas derivación})$$
+    $$R_2 = R_0 \\frac{N^2 - 1}{2 N} \\quad (\\text{rama serie central})$$
+  </div>
+</div>
+<div class="p-3 my-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs">
+  <span class="font-bold text-slate-800 dark:text-slate-200 font-mono">Atenuador Asimétrico Adaptador ($Z_{01} \\ne Z_{02}$ - Problema 6.01):</span>
+  Para interconectar dos líneas con impedancias dispares minimizando la pérdida de inserción, la atenuación mínima físicamente realizable con elementos pasivos es:
+  $$\\mathbf{N_{\\min} = \\sqrt{\\frac{Z_{01}}{Z_{02}}} + \\sqrt{\\frac{Z_{01}}{Z_{02}} - 1}} \\qquad (Z_{01} > Z_{02})$$
+</div>
+`
+        }
+      ]
+    },
+
+    // ========================================================================
+    // UNIDAD 6: SÍNTESIS DE TRANSFERENCIAS PASIVAS (DARLINGTON, GUILLEMIN Y OZAKI)
+    // ========================================================================
+    {
+      id: 'tc3-u6',
+      numero: 6,
+      titulo: 'Unidad 6: Síntesis de Transferencias con Cuadripolos Pasivos (Darlington, Guillemin y Ozaki)',
+      icono: '🎯',
+      badgeColor: 'border-teal-500/40 bg-teal-950/40 text-teal-300',
+      introduccion: 'Esta unidad desarrolla la síntesis sistemática de funciones de transferencia de dos puertos (cuadripolos) mediante redes LC y RC pasivas, tanto en condiciones de circuito abierto (en vacío) como simplemente y doblemente cargadas. Se cubren la síntesis de ceros de transmisión en escalera, el célebre método de Darlington con el coeficiente de reflexión de potencia ρ(s), las síntesis RC multirrama de Guillemin y Ozaki con el límite de Fialkow-Gerst, y la síntesis con celosías simétricas (Lattice).',
+      secciones: [
+        {
+          id: 'tc3-u6-sintesis-transferencias-vacio-cargados',
+          titulo: '6.1 Síntesis de Transferencias con Cuadripolos LC en Vacío y Simplemente Cargados',
+          contenido: `
+<p class="mb-3">En el Trabajo Práctico Nº 7 de la cátedra se aborda el problema central de la síntesis de transferencia: dada una función de red racional $T_v(s) = \\frac{V_2}{V_1} = K \\frac{N(s)}{D(s)}$, materializar físicamente un cuadripolo pasivo que implemente dicha transferencia con la constante de ganancia $K$ máxima admisible.</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Síntesis en Vacío mediante Parámetros de Admitancia [y] (Problemas 7.01 a 7.12)</h5>
+<p class="mb-2 text-xs sm:text-sm">Para un cuadripolo sin carga en el puerto 2 ($I_2 = 0$), la transferencia de tensión se relaciona con los parámetros de admitancia e impedancia mediante:</p>
+$$\\mathbf{T_v(s) = \\left. \\frac{V_2(s)}{V_1(s)} \\right|_{I_2=0} = - \\frac{y_{21}(s)}{y_{22}(s)} = \\frac{z_{21}(s)}{z_{11}(s)}}$$
+
+<div class="p-3.5 my-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs sm:text-sm text-teal-950 dark:text-teal-200 space-y-2">
+  <span class="font-bold font-mono">Algoritmo de Descomposición con Polinomio Auxiliar P(s):</span>
+  <ol class="list-decimal pl-5 space-y-1.5 text-xs">
+    <li>Dada $T_v(s) = \\frac{N(s)}{D(s)}$, se divide numerador y denominador por un <strong>polinomio auxiliar mónico $P(s)$</strong>:
+      $$-y_{21}(s) = K \\frac{N(s)}{P(s)}, \\qquad y_{22}(s) = \\frac{D(s)}{P(s)}$$
+    </li>
+    <li><strong>Reglas para Redes LC Reactivas Puras:</strong>
+      <ul class="list-disc pl-4 mt-1 space-y-1">
+        <li>$y_{22}(s)$ debe ser una <strong>Función Real Positiva Reactiva (LC)</strong>: cociente de un polinomio par sobre uno impar (o impar sobre par), con polos y ceros simples alternados en el eje $j\\omega$.</li>
+        <li>Si $D(s)$ es un polinomio par en potencias de $s^2$, se elige $P(s)$ como un polinomio estrictamente impar con raíces en el eje imaginario ($P(s) = s(s^2 + \\omega_1^2)\\dots$).</li>
+      </ul>
+    </li>
+    <li><strong>Generación de los Ceros de Transmisión de $N(s)$:</strong> Al sintetizar $y_{22}(s)$ en escalera (Cauer/Foster):
+      <ul class="list-disc pl-4 mt-1 space-y-1">
+        <li>Los ceros en $\\omega = \\infty$ se realizan con inductores en serie o capacitores en paralelo (Cauer I).</li>
+        <li>Los ceros en $\\omega = 0$ se realizan con capacitores en serie o inductores en paralelo (Cauer II).</li>
+        <li>Los ceros finitos en $\\pm j\\omega_z$ se realizan mediante <strong>remoción parcial de polo</strong> para desplazar un cero a $\\omega_z$, y luego remoción total de un tanque LC resonante en derivación o en serie.</li>
+      </ul>
+    </li>
+    <li><strong>Cálculo de la Constante de Ganancia $K$:</strong> Una vez obtenidos los valores de todos los componentes, se evalúa el límite en continua ($s \\to 0$) o en alta frecuencia ($s \\to \\infty$) del circuito sintetizado y se iguala con $T_v(s)$ para despejar el valor exacto de la constante $K$.</li>
+  </ol>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Síntesis con Cuadripolos Simplemente Cargados con Resistencia Unitaria (Problemas 7.13 a 7.16)</h5>
+<p class="mb-2 text-xs sm:text-sm">Cuando el puerto 2 está conectado a un resistor de carga pasivo normalizado $R_L = 1\\,\\Omega$ ($Y_L = 1\\,\\text{S}$):</p>
+$$\\mathbf{T_v(s) = \\frac{-y_{21}(s)}{1 + y_{22}(s)} = \\frac{z_{21}(s)}{1 + z_{22}(s)}}$$
+
+<div class="p-3 my-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm">
+  <span class="font-bold text-blue-600 dark:text-blue-400 font-mono">Procedimiento de Identificación de Hurwitz:</span>
+  El denominador $D(s) = M(s) + N(s)$ es un polinomio de Hurwitz estricto descompuesto en su parte par $M(s)$ y su parte impar $N(s)$:
+  <ul class="list-disc pl-5 mt-1.5 space-y-1 text-xs">
+    <li><strong>Si el numerador $N(s)$ es una función PAR $M_1(s)$:</strong> Se divide numerador y denominador por la parte impar $N(s)$:
+      $$T_v(s) = \\frac{M_1(s) / N(s)}{1 + M(s) / N(s)} \\implies \\mathbf{-y_{21}(s) = \\frac{M_1(s)}{N(s)}}, \\quad \\mathbf{y_{22}(s) = \\frac{M(s)}{N(s)}}$$
+    </li>
+    <li><strong>Si el numerador $N(s)$ es una función IMPAR $N_1(s)$:</strong> Se divide numerador y denominador por la parte par $M(s)$:
+      $$T_v(s) = \\frac{N_1(s) / M(s)}{1 + N(s) / M(s)} \\implies \\mathbf{-y_{21}(s) = \\frac{N_1(s)}{M(s)}}, \\quad \\mathbf{y_{22}(s) = \\frac{N(s)}{M(s)}}$$
+    </li>
+  </ul>
+  <p class="text-slate-600 dark:text-slate-400 text-xs mt-1">En ambos casos, el cociente par/impar o impar/par $y_{22}(s)$ es <em>rigurosamente una Función Real Positiva de reactancia pura LC</em>, garantizando realizabilidad física inmediata mediante desarrollo en escalera que finaliza en el resistor de carga $R_L = 1\\,\\Omega$.</p>
+</div>
+`
+        },
+        {
+          id: 'tc3-u6-metodo-darlington-doblemente-cargados',
+          titulo: '6.2 El Método de Darlington para Cuadripolos Doblemente Cargados (Problema 7.17)',
+          contenido: `
+<p class="mb-3">Propuesto por Sidney Darlington en 1939 en Bell Laboratories, este método es el estándar de oro en el diseño de filtros pasivos para telecomunicaciones: permite sintetizar una red de dos puertos reactiva pura LC intercalada entre una <strong>resistencia interna de generador $R_g$ y una resistencia de carga $R_L$</strong> (cuadripolo doblemente cargado).</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">Fundamento Energético: Coeficiente de Reflexión de Potencia $\\rho(s)$</h5>
+<p class="mb-2 text-xs sm:text-sm">Al ser la red LC interior puramente reactiva (sin disipación activa de calor), toda la potencia incidente suministrada por el generador que no es transferida a la carga resistiva $R_L$ es <strong>inevitablemente reflejada hacia la entrada</strong> por conservación de la energía:</p>
+$$P_{\\text{incidente}} = P_L + P_{\\text{reflejada}} \\implies \\mathbf{|\\rho(j\\omega)|^2 = 1 - 4 \\frac{R_g}{R_L} |H(j\\omega)|^2}$$
+
+<div class="p-4 my-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-950 dark:text-teal-200 text-xs sm:text-sm space-y-2">
+  <h6 class="font-bold text-xs uppercase tracking-wider mb-1 font-mono">
+    ⚡ Algoritmo de Darlington Paso a Paso (Problema 7.17)
+  </h6>
+  <ol class="list-decimal pl-5 space-y-1.5 text-xs">
+    <li><strong>Continuación Analítica en todo el plano $s$:</strong>
+      $$\\rho(s) \\rho(-s) = 1 - 4 \\frac{R_g}{R_L} H(s) H(-s) = \\frac{E(s) E(-s)}{D(s) D(-s)}$$
+    </li>
+    <li><strong>Factorización de Polos y Ceros de $\\rho(s)\\rho(-s)$:</strong>
+      <ul class="list-disc pl-4 mt-1 space-y-0.5">
+        <li><strong>Polos de $\\rho(s)$:</strong> Son exactamente los polos de Hurwitz de $H(s)$ que residen estrictamente en el semiplano izquierdo SPI ($\\text{Re}\\{s\\} < 0$).</li>
+        <li><strong>Ceros de $\\rho(s)$:</strong> Provienen de factorizar el numerador $E(s)E(-s)$. Para redes de fase mínima, se eligen las raíces con parte real negativa.</li>
+      </ul>
+      $$\\mathbf{\\rho(s) = \\pm \\frac{E(s)}{D(s)}}$$
+    </li>
+    <li><strong>Determinación de la Impedancia de Entrada $Z_{in}(s)$:</strong>
+      Dado que $\\rho(s) = \\frac{Z_{in}(s) - R_g}{Z_{in}(s) + R_g}$, se despeja analíticamente:
+      $$\\mathbf{Z_{in}(s) = R_g \\frac{1 + \\rho(s)}{1 - \\rho(s)} = R_g \\frac{D(s) + E(s)}{D(s) - E(s)}}$$
+    </li>
+    <li><strong>Síntesis en Escalera LC:</strong> La función $Z_{in}(s)$ es una <strong>Función Real Positiva (PR)</strong>. Se sintetiza mediante divisiones continuadas de Cauer I o Cauer II, culminando exactamente en la resistencia de carga final $R_L$.</li>
+  </ol>
+</div>
+`
+        },
+        {
+          id: 'tc3-u6-sintesis-rc-guillemin-ozaki-fialkow',
+          titulo: '6.3 Síntesis de Transferencias RC: Métodos de Guillemin, Ozaki y Límite de Fialkow-Gerst',
+          contenido: `
+<p class="mb-3">Cuando se prohíbe el uso de inductores pero se exige una red pasiva desbalanceada (con tierra común de 3 terminales), la síntesis de transferencias mediante redes puramente resistivo-capacitivas ($RC$) requiere métodos avanzados para manejar <strong>ceros de transmisión complejos</strong> y respetar las cotas fundamentales de amplificación pasiva.</p>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">1. Límite de Fialkow-Gerst para Redes RC Pasivas (Problemas 7.24 y 7.25)</h5>
+<div class="p-4 my-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-200 text-xs sm:text-sm">
+  <h6 class="font-bold text-xs uppercase tracking-wider mb-1 font-mono">
+    📐 Teorema de Acotación de Fialkow-Gerst (1952)
+  </h6>
+  <p class="mb-2">Para cualquier red pasiva desbalanceada de 3 terminales (entrada, salida y masa común) compuesta exclusivamente por resistencias y capacitores, la función de transferencia de tensión $T_v(s) = K \\frac{N(s)}{D(s)} = K \\frac{a_m s^m + a_{m-1} s^{m-1} + \\dots + a_0}{b_n s^n + b_{n-1} s^{n-1} + \\dots + b_0}$ está rigurosamente acotada:</p>
+  $$\\mathbf{0 \\le K \\cdot a_i \\le b_i \\qquad \\forall i = 0, 1, \\dots, m}$$
+  <p class="text-xs mt-1"><strong>Consecuencia Práctica:</strong> El valor máximo admisible de la constante de ganancia $K$ está rígidamente fijado por el menor cociente entre coeficientes homólogos del denominador y numerador: $\\mathbf{K_{\\max} = \\min_i \\left( \\frac{b_i}{a_i} \\right)}$. Ningún circuito pasivo RC desbalanceado puede superar esta cota sin violar el principio de conservación de energía.</p>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">2. Método de Síntesis en Paralelo de Ernst Guillemin (Problemas 7.26 a 7.28)</h5>
+<p class="mb-2 text-xs sm:text-sm">En redes RC en escalera simple, los ceros de transmisión sólo pueden generarse sobre el eje real negativo. Si la función de transferencia requiere <strong>ceros en el plano complejo $s$ o coeficientes negativos</strong> en el numerador de $-y_{21}(s)$, Ernst Guillemin demostró que la función puede materializarse mediante la <strong>conexión en paralelo de dos o más redes en escalera RC independientes</strong>:</p>
+
+<div class="p-3.5 my-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm space-y-2">
+  <ol class="list-decimal pl-5 space-y-1.5 text-xs">
+    <li><strong>Descomposición del Numerador:</strong> Se separa el numerador $N(s)$ en la resta de dos polinomios con coeficientes estrictamente positivos:
+      $$N(s) = N_A(s) - N_B(s) \\implies -y_{21}(s) = \\frac{N_A(s)}{P(s)} - \\frac{N_B(s)}{P(s)} = -y_{21A}(s) - y_{21B}(s)$$
+    </li>
+    <li><strong>Reparto de la Admitancia de Salida $y_{22}(s)$:</strong> Se divide la admitancia de salida en dos partes $y_{22}(s) = y_{22A}(s) + y_{22B}(s)$, de forma tal que tanto la red A como la red B sean individualmente realizables como escaleras RC de Foster/Cauer.</li>
+    <li><strong>Síntesis y Conexión en Paralelo:</strong> Se sintetiza la red $[A]$ para satisfacer $-y_{21A}$ e $y_{22A}$, y la red $[B]$ para satisfacer $-y_{21B}$ e $y_{22B}$. Se unen sus terminales de entrada y de salida en paralelo (verificando la condición del ensayo de Brune).</li>
+  </ol>
+</div>
+
+<h5 class="text-sm font-bold text-slate-900 dark:text-white mt-4 mb-2">3. Síntesis de Transferencia con Celosía Simétrica (Lattice Pasivo) (Problemas 7.29 a 7.31)</h5>
+<p class="mb-2 text-xs sm:text-sm">Para filtros doblemente adaptados ($R_g = R_L = R_0$) con ceros de transmisión arbitrarios en el semiplano derecho (fase no mínima, rotadores de fase puros):</p>
+$$\\mathbf{Z_A(s) = R_0 \\frac{1 - 2 H(s)}{1 + 2 H(s)}}, \\qquad \\mathbf{Z_B(s) = R_0 \\frac{1 + 2 H(s)}{1 - 2 H(s)}}$$
+<p class="text-xs text-slate-600 dark:text-slate-400">Si $H(s) = \\frac{1}{2} \\frac{s-1}{s+1}$, resulta $Z_A(s) = R_0 s$ (inductor puro) y $Z_B(s) = \\frac{R_0}{s}$ (capacitor puro), sintetizando un rotador de fase perfecto sin ningún componente activo.</p>
+<div class="pt-2 flex justify-end">
+  <button onclick="filtrarUnidad('tc3-u6'); volverAEjercicios();" class="text-xs font-mono text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 font-semibold">
+    <span>Practicar ejercicios interactivos de la Unidad 6</span>
+    <span>→</span>
+  </button>
+</div>
+`
         }
       ]
     }

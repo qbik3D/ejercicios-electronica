@@ -107,9 +107,18 @@ const MATERIAS_CONFIG = {
         numero: 5,
         titulo: 'Unidad 5: Teoría Imagen y Parámetros S',
         tituloCompleto: 'Unidad 5: Caracterización Imagen, Coeficiente de Reflexión y Parámetros S',
-        descripcion: 'Impedancias imagen, constante de transferencia, ROE y parámetros de dispersión',
+        descripcion: 'Impedancias imagen, constante de transferencia, filtros k y derivados-m, atenuadores, ROE y parámetros de dispersión',
         icono: '🌐',
         badgeColor: 'border-purple-500/40 bg-purple-950/40 text-purple-300'
+      },
+      {
+        id: 'tc3-u6',
+        numero: 6,
+        titulo: 'Unidad 6: Síntesis de Transferencias Pasivas',
+        tituloCompleto: 'Unidad 6: Síntesis de Transferencias con Cuadripolos LC y RC (Darlington, Guillemin y Ozaki)',
+        descripcion: 'Transferencias en vacío y cargadas, método de Darlington con coeficiente de reflexión ρ(s), síntesis RC de Guillemin y Ozaki, Fialkow-Gerst y Lattice pasivo',
+        icono: '🎯',
+        badgeColor: 'border-teal-500/40 bg-teal-950/40 text-teal-300'
       }
     ]
   },

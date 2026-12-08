@@ -5,9 +5,9 @@
 
 // Estado global de la aplicación
 const AppState = {
-  vistaActual: 'materias', // 'materias' (portal de recuadros) | 'ejercicios' (interfaz de materia)
-  materiaSeleccionada: 'electronica-1', // 'electronica-1' | 'circuitos-3'
-  temaSeleccionado: 'cc', // ID de la unidad activa dentro de la materia seleccionada
+  vistaActual: 'materias', // 'auth' | 'materias' | 'ejercicios' | 'teoria' | 'gamificacion' | 'admin'
+  materiaSeleccionada: 'electronica-1',
+  temaSeleccionado: 'cc',
   textoBusqueda: '',
   teoriaAbierta: false,
   ejercicioActualId: null,
@@ -15,6 +15,9 @@ const AppState = {
   unidadesColapsadas: {}, // { [unidadId]: boolean }
   pistasReveladasPorPaso: {}, // { [ejercicioId_pasoId]: numeroPistasMostradas }
   solucionReveladaPorPaso: {}, // { [ejercicioId_pasoId]: boolean } - Solo en memoria para la sesión activa
+  intentosPorPaso: {}, // { [ejercicioId_pasoId]: cantidadErrores }
+  solucionConsultadaAntesPorPaso: {}, // { [ejercicioId_pasoId]: boolean }
+  ultimoRewardEjercicio: null,
   progresoUsuario: {}, // { [ejercicioId]: { resuelto: bool, pasosCompletados: [pasoId, ...] } }
   listaEjerciciosMovilAbierta: false
 };
@@ -45,38 +48,50 @@ function getBancoEjerciciosActual() {
   return [];
 }
 
-// Cargar progreso de localStorage específico por materia
-function cargarProgreso() {
+// Cargar progreso específico por usuario y materia (nube Supabase / demo + caché local)
+async function cargarProgreso() {
   try {
-    // Limpia cualquier residuo de soluciones guardadas previamente para que no queden permanentes
     localStorage.removeItem('electronica1_soluciones');
     AppState.solucionReveladaPorPaso = {};
 
     const materiaKey = AppState.materiaSeleccionada;
-    const data = localStorage.getItem(`progreso_${materiaKey}`) || localStorage.getItem('electronica1_progreso');
-    if (data) {
-      AppState.progresoUsuario = JSON.parse(data);
-    } else {
-      AppState.progresoUsuario = {};
+    const userId = window.AuthUI && window.AuthUI.currentProfile ? window.AuthUI.currentProfile.id : 'anon';
+
+    if (window.DataService && typeof window.DataService.loadSubjectProgress === 'function') {
+      const { progressData, hintsData } = await window.DataService.loadSubjectProgress(userId, materiaKey);
+      AppState.progresoUsuario = progressData || {};
+      AppState.pistasReveladasPorPaso = hintsData || {};
+      return;
     }
 
-    const pistas = localStorage.getItem(`pistas_${materiaKey}`);
-    if (pistas) {
-      AppState.pistasReveladasPorPaso = JSON.parse(pistas);
-    } else {
-      AppState.pistasReveladasPorPaso = {};
-    }
+    const data = localStorage.getItem(`qbik_progreso_${userId}_${materiaKey}`);
+    AppState.progresoUsuario = data ? JSON.parse(data) : {};
+
+    const pistas = localStorage.getItem(`qbik_pistas_${userId}_${materiaKey}`);
+    AppState.pistasReveladasPorPaso = pistas ? JSON.parse(pistas) : {};
   } catch (e) {
     console.error("Error al cargar progreso:", e);
   }
 }
 
-// Guardar progreso en localStorage específico por materia
+// Guardar progreso específico por usuario y materia
 function guardarProgreso() {
   try {
     const materiaKey = AppState.materiaSeleccionada;
-    localStorage.setItem(`progreso_${materiaKey}`, JSON.stringify(AppState.progresoUsuario));
-    localStorage.setItem(`pistas_${materiaKey}`, JSON.stringify(AppState.pistasReveladasPorPaso));
+    const userId = window.AuthUI && window.AuthUI.currentProfile ? window.AuthUI.currentProfile.id : 'anon';
+
+    if (window.DataService && typeof window.DataService.saveSubjectProgress === 'function') {
+      window.DataService.saveSubjectProgress(
+        userId,
+        materiaKey,
+        AppState.progresoUsuario,
+        AppState.pistasReveladasPorPaso
+      );
+      return;
+    }
+
+    localStorage.setItem(`qbik_progreso_${userId}_${materiaKey}`, JSON.stringify(AppState.progresoUsuario));
+    localStorage.setItem(`qbik_pistas_${userId}_${materiaKey}`, JSON.stringify(AppState.pistasReveladasPorPaso));
   } catch (e) {
     console.error("Error al guardar progreso:", e);
   }
@@ -209,7 +224,7 @@ function actualizarLogosYIconoTema() {
 }
 
 // Inicialización de la aplicación
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   initTheme();
 
   // Asegurar registro de materias
@@ -229,7 +244,29 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   configurarEventosUI();
-  renderizarGridMaterias();
+
+  if (window.PwaManager) {
+    window.PwaManager.init();
+  }
+
+  // Verificar sesión activa (si no hay sesión, AuthUI muestra login/registro)
+  const session = window.AuthUI ? await window.AuthUI.initSession() : null;
+  if (!session) {
+    window.addEventListener('hashchange', procesarRutaHash);
+    return;
+  }
+
+  // Pre-cargar progreso remoto para las materias habilitadas si estamos en Supabase online
+  if (window.DataService && window.DataService.isSupabaseMode() && navigator.onLine) {
+    const enabled = session.profile.role === 'admin'
+      ? Object.keys(MATERIAS_CONFIG || {})
+      : (session.profile.enabled_subjects || []);
+    Promise.allSettled(
+      enabled.map((sid) => window.DataService.loadSubjectProgress(session.profile.id, sid))
+    ).then(() => {
+      if (AppState.vistaActual === 'materias') renderizarGridMaterias();
+    });
+  }
 
   // Escuchar navegación del navegador (adelante / atrás)
   window.addEventListener('hashchange', procesarRutaHash);
@@ -242,16 +279,29 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Procesar ruta inicial según hash
-  if (window.location.hash.startsWith('#materia=')) {
-    procesarRutaHash();
-  } else {
-    volverAMaterias();
-  }
+  procesarRutaHash();
 });
 
 // Procesar el hash de la URL para navegación profunda
 function procesarRutaHash() {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+
   const hash = window.location.hash;
+  if (hash === '#gamificacion') {
+    if (window.GamificationUI) {
+      window.GamificationUI.abrirVistaGamificacion();
+      return;
+    }
+  }
+  if (hash === '#admin') {
+    if (window.AdminUI && window.AuthUI.currentProfile.role === 'admin') {
+      window.AdminUI.abrirPanelAdmin();
+      return;
+    }
+  }
   if (hash.startsWith('#materia=')) {
     const materiaId = hash.replace('#materia=', '').trim();
     if (typeof MATERIAS_CONFIG !== 'undefined' && MATERIAS_CONFIG[materiaId]) {
@@ -265,12 +315,78 @@ function procesarRutaHash() {
   volverAMaterias();
 }
 
-// Renderizar la grilla de recuadros de selección de materias
+// Renderizar la grilla de recuadros de selección de materias habilitadas
 function renderizarGridMaterias() {
   const container = document.getElementById('grid-materias-cards');
+  const emptyContainer = document.getElementById('portal-sin-materias');
+  const cursoBadge = document.getElementById('portal-curso-badge');
   if (!container || typeof MATERIAS_CONFIG === 'undefined') return;
 
-  const materias = Object.values(MATERIAS_CONFIG);
+  const profile = window.AuthUI && window.AuthUI.currentProfile;
+  const course = window.AuthUI && window.AuthUI.currentCourse;
+
+  if (cursoBadge) {
+    if (course) {
+      cursoBadge.innerText = `🎓 ${course.name} (${course.code})`;
+      cursoBadge.classList.remove('hidden');
+    } else if (profile && profile.role === 'admin') {
+      cursoBadge.innerText = '⚙️ Vista Administrador';
+      cursoBadge.classList.remove('hidden');
+    } else {
+      cursoBadge.classList.add('hidden');
+    }
+  }
+
+  if (window.GamificationUI) {
+    window.GamificationUI.renderPortalHud();
+  }
+
+  const todasLasMaterias = Object.values(MATERIAS_CONFIG);
+  const materias = profile && window.AuthUI
+    ? todasLasMaterias.filter((m) => window.AuthUI.tieneAccesoAMateria(m.id))
+    : todasLasMaterias;
+
+  if (materias.length === 0) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    if (emptyContainer) {
+      emptyContainer.classList.remove('hidden');
+      emptyContainer.innerHTML = `
+        <div class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-center max-w-xl mx-auto space-y-4">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-2xl">🎓</div>
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Todavía no tenés materias habilitadas</h3>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
+              Un administrador aún debe asignarte tus asignaturas desde el Panel Admin, o bien podés ingresar un <strong>código de curso</strong> provisto por tu docente para habilitarlas al instante.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <button
+              onclick="AuthUI.abrirModalCodigoCurso()"
+              class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-semibold transition-colors"
+            >
+              🎟️ Ingresar código de curso
+            </button>
+            <button
+              onclick="GamificationUI.abrirVistaGamificacion('cursos')"
+              class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              🏆 Ver Copa entre Cursos
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  container.classList.remove('hidden');
+  if (emptyContainer) {
+    emptyContainer.classList.add('hidden');
+    emptyContainer.innerHTML = '';
+  }
+
+  const userId = profile ? profile.id : 'anon';
 
   let html = materias.map(materia => {
     const banco = (typeof BANCO_MATERIAS !== 'undefined' && BANCO_MATERIAS[materia.id])
@@ -283,7 +399,7 @@ function renderizarGridMaterias() {
     let ejerciciosResueltos = 0;
 
     try {
-      const data = localStorage.getItem(`progreso_${materia.id}`) || (materia.id === 'electronica-1' ? localStorage.getItem('electronica1_progreso') : null);
+      const data = localStorage.getItem(`qbik_progreso_${userId}_${materia.id}`);
       if (data) {
         const prog = JSON.parse(data);
         banco.forEach(ej => {
@@ -338,24 +454,29 @@ function renderizarGridMaterias() {
           ` : ''}
         </div>
 
-        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
-          <span class="text-xs font-mono text-slate-500 dark:text-slate-400">${unidadesCount} unidades · ${totalEjercicios} ej.</span>
-          <div class="flex items-center gap-3">
-            <button 
-              onclick="event.stopPropagation(); abrirMateria('${materia.id}'); abrirVistaTeoria();"
-              title="Ver compendio teórico de esta materia"
-              class="text-xs text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 font-mono transition-colors flex items-center gap-1"
-            >
-              <span>📖</span>
-              <span>Teoría</span>
-            </button>
-            <button 
-              onclick="event.stopPropagation(); abrirMateria('${materia.id}')"
-              class="text-xs text-slate-700 group-hover:text-slate-900 dark:text-slate-300 dark:group-hover:text-white font-mono flex items-center gap-1 transition-colors font-semibold"
-            >
-              <span>Ejercicios</span>
-              <span>→</span>
-            </button>
+        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2.5">
+          <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: ${porcentaje}%"></div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">${unidadesCount} un. · ${porcentaje}%</span>
+            <div class="flex items-center gap-3">
+              <button 
+                onclick="event.stopPropagation(); abrirTeoriaDeMateria('${materia.id}');"
+                title="Ver compendio teórico de esta materia"
+                class="text-xs text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 font-mono transition-colors flex items-center gap-1"
+              >
+                <span>📖</span>
+                <span>Teoría</span>
+              </button>
+              <button 
+                onclick="event.stopPropagation(); abrirMateria('${materia.id}')"
+                class="text-xs text-slate-700 group-hover:text-slate-900 dark:text-slate-300 dark:group-hover:text-white font-mono flex items-center gap-1 transition-colors font-semibold"
+              >
+                <span>Ejercicios</span>
+                <span>→</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -366,7 +487,24 @@ function renderizarGridMaterias() {
 }
 
 // Abrir entorno de ejercicios de una materia específica
-function abrirMateria(materiaId) {
+async function abrirMateria(materiaId) {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+  if (!window.AuthUI.tieneAccesoAMateria(materiaId)) {
+    if (window.GamificationUI) {
+      window.GamificationUI.showToast({
+        icon: '🔒',
+        title: 'Materia no habilitada',
+        subtitle: 'Esta asignatura no está asignada a tu usuario. Consultá con un administrador.',
+        tone: 'rose'
+      });
+    }
+    volverAMaterias();
+    return;
+  }
+
   if (typeof MATERIAS_CONFIG === 'undefined' || !MATERIAS_CONFIG[materiaId]) return;
 
   AppState.vistaActual = 'ejercicios';
@@ -379,9 +517,8 @@ function abrirMateria(materiaId) {
   }
 
   // Alternar visibilidad de las vistas
-  const vistaSeleccion = document.getElementById('vista-seleccion-materias');
+  window.AuthUI.ocultarTodasLasVistas();
   const vistaMateria = document.getElementById('vista-materia-ejercicios');
-  if (vistaSeleccion) vistaSeleccion.classList.add('hidden');
   if (vistaMateria) vistaMateria.classList.remove('hidden');
 
   // Ajustar cabecera para modo materia
@@ -412,16 +549,19 @@ function abrirMateria(materiaId) {
   }
   if (taglinePortal) {
     taglinePortal.classList.add('hidden');
-    taglinePortal.classList.remove('flex');
+    taglinePortal.classList.remove('flex', 'sm:flex');
   }
 
   const materia = getMateriaConfig();
   AppState.temaSeleccionado = (materia.unidades && materia.unidades.length > 0) ? materia.unidades[0].id : 'todos';
   AppState.solucionReveladaPorPaso = {};
+  AppState.intentosPorPaso = {};
+  AppState.solucionConsultadaAntesPorPaso = {};
+  AppState.ultimoRewardEjercicio = null;
   AppState.textoBusqueda = '';
   AppState.unidadesColapsadas = {};
 
-  cargarProgreso();
+  await cargarProgreso();
   actualizarUIHeaderMateria();
   renderizarFiltrosUnidades();
 
@@ -438,11 +578,28 @@ function abrirMateria(materiaId) {
   renderizarListaEjercicios();
   actualizarEstadisticasGenerales();
 
+  if (window.GamificationUI) {
+    window.GamificationUI.renderRescueBannerEnEjercicio();
+  }
+
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Abrir directo el compendio teórico de una materia desde el portal
+async function abrirTeoriaDeMateria(materiaId) {
+  await abrirMateria(materiaId);
+  if (window.AuthUI && window.AuthUI.tieneAccesoAMateria(materiaId)) {
+    abrirVistaTeoria();
+  }
 }
 
 // Volver al portal principal de selección de materias
 function volverAMaterias() {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+
   AppState.vistaActual = 'materias';
   toggleListaEjerciciosMovil(false);
 
@@ -450,13 +607,9 @@ function volverAMaterias() {
     window.location.hash = 'materias';
   }
 
+  window.AuthUI.ocultarTodasLasVistas();
   const vistaSeleccion = document.getElementById('vista-seleccion-materias');
-  const vistaMateria = document.getElementById('vista-materia-ejercicios');
-  const vistaTeoria = document.getElementById('vista-compendio-teoria');
-
   if (vistaSeleccion) vistaSeleccion.classList.remove('hidden');
-  if (vistaMateria) vistaMateria.classList.add('hidden');
-  if (vistaTeoria) vistaTeoria.classList.add('hidden');
 
   const btnVolver = document.getElementById('header-btn-volver-materias');
   const infoMateria = document.getElementById('header-info-materia');
@@ -484,11 +637,11 @@ function volverAMaterias() {
     btnRepasoTeoria.classList.remove('flex');
   }
   if (taglinePortal) {
-    taglinePortal.classList.remove('hidden');
-    taglinePortal.classList.add('flex');
+    taglinePortal.classList.add('hidden', 'sm:flex');
+    taglinePortal.classList.remove('flex');
   }
 
-  document.title = 'Plataforma Interactiva - Cátedra de Ingeniería Electrónica';
+  document.title = 'Qbik - Cátedra Interactiva de Ingeniería';
 
   renderizarGridMaterias();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -496,15 +649,16 @@ function volverAMaterias() {
 
 // Abrir la vista completa de Compendio Teórico para la materia activa
 function abrirVistaTeoria(skipScrollTop = false) {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+
   AppState.vistaActual = 'teoria';
   toggleListaEjerciciosMovil(false);
 
-  const vistaSeleccion = document.getElementById('vista-seleccion-materias');
-  const vistaMateria = document.getElementById('vista-materia-ejercicios');
+  window.AuthUI.ocultarTodasLasVistas();
   const vistaTeoria = document.getElementById('vista-compendio-teoria');
-
-  if (vistaSeleccion) vistaSeleccion.classList.add('hidden');
-  if (vistaMateria) vistaMateria.classList.add('hidden');
   if (vistaTeoria) vistaTeoria.classList.remove('hidden');
 
   // Asegurar que la barra superior muestre el contexto de la materia
@@ -527,7 +681,7 @@ function abrirVistaTeoria(skipScrollTop = false) {
   }
   if (taglinePortal) {
     taglinePortal.classList.add('hidden');
-    taglinePortal.classList.remove('flex');
+    taglinePortal.classList.remove('flex', 'sm:flex');
   }
 
   const materia = getMateriaConfig();
@@ -554,10 +708,12 @@ function abrirCompendioTeoria() {
 
 // Volver desde el compendio teórico al entorno de ejercicios de la materia
 function volverAEjercicios() {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+  window.AuthUI.ocultarTodasLasVistas();
   const vistaMateria = document.getElementById('vista-materia-ejercicios');
-  const vistaTeoria = document.getElementById('vista-compendio-teoria');
-
-  if (vistaTeoria) vistaTeoria.classList.add('hidden');
   if (vistaMateria) vistaMateria.classList.remove('hidden');
 
   AppState.vistaActual = 'ejercicios';
@@ -577,13 +733,30 @@ function filtrarUnidad(unidadId) {
 }
 
 // Navegar directamente a una sección teórica específica de cualquier materia (referencias cruzadas entre materias)
-function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
+async function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+  if (!window.AuthUI.tieneAccesoAMateria(materiaId)) {
+    if (window.GamificationUI) {
+      window.GamificationUI.showToast({
+        icon: '🔒',
+        title: 'Materia no habilitada',
+        subtitle: 'No tenés acceso a esta asignatura.',
+        tone: 'rose'
+      });
+    }
+    return;
+  }
+
   if (AppState.materiaSeleccionada !== materiaId) {
     AppState.materiaSeleccionada = materiaId;
     localStorage.setItem('electronica_materia_activa', materiaId);
     if (window.location.hash !== `#materia=${materiaId}`) {
       window.location.hash = `materia=${materiaId}`;
     }
+    await cargarProgreso();
     actualizarUIHeaderMateria();
     renderizarFiltrosUnidades();
     renderizarListaEjercicios();
@@ -947,7 +1120,7 @@ function configurarEventosUI() {
     });
   }
 
-  // Cerrar drawer o modal con Escape
+  // Cerrar drawer o modales con Escape
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (AppState.listaEjerciciosMovilAbierta) {
@@ -956,6 +1129,13 @@ function configurarEventosUI() {
       const modalFelicitaciones = document.getElementById('modal-felicitaciones');
       if (modalFelicitaciones && !modalFelicitaciones.classList.contains('hidden')) {
         cerrarModalFelicitaciones();
+      }
+      const modalCodigo = document.getElementById('modal-codigo-curso');
+      if (modalCodigo && !modalCodigo.classList.contains('hidden') && window.AuthUI) {
+        window.AuthUI.cerrarModalCodigoCurso();
+      }
+      if (window.AdminUI && window.AdminUI._editingUserId) {
+        window.AdminUI.cerrarModalUsuario();
       }
     }
   });
@@ -1385,19 +1565,56 @@ function cambiarPaso(index) {
 }
 
 // Revelar la siguiente pista del paso
-function revelarSiguientePista(ejercicioId, pasoId) {
+async function revelarSiguientePista(ejercicioId, pasoId) {
   const clave = `${ejercicioId}_${pasoId}`;
   const pistasActuales = AppState.pistasReveladasPorPaso[clave] || 0;
   AppState.pistasReveladasPorPaso[clave] = pistasActuales + 1;
   guardarProgreso();
+
+  if (window.GamificationEngine && window.AuthUI && window.AuthUI.currentProfile) {
+    const res = await window.GamificationEngine.registrarFalloOHelpEnRescate(window.AuthUI.currentProfile);
+    if (res.reset) {
+      window.AuthUI.currentProfile = res.profile;
+      if (window.GamificationUI) {
+        window.GamificationUI.actualizarHUD();
+        window.GamificationUI.showToast({
+          icon: '🆘',
+          title: 'Rescate reiniciado a 0',
+          subtitle: 'Pediste una pista durante una Misión de Rescate. Seguís teniendo tiempo para completarla.',
+          tone: 'amber'
+        });
+      }
+    }
+  }
+
   renderizarDetalleEjercicio();
 }
 
 // Revelar la solución directa o justificación en pantalla (sin persistir en localStorage)
-function revelarSolucionPaso(ejercicioId, pasoId, yaCompletado) {
+async function revelarSolucionPaso(ejercicioId, pasoId, yaCompletado) {
   if (yaCompletado || confirm('¿Deseas ver la explicación y respuesta de este paso? Intenta primero revisar las pistas si aún no las has leído todas.')) {
     const clave = `${ejercicioId}_${pasoId}`;
     AppState.solucionReveladaPorPaso[clave] = true;
+
+    if (!yaCompletado) {
+      AppState.solucionConsultadaAntesPorPaso[clave] = true;
+      if (window.GamificationEngine && window.AuthUI && window.AuthUI.currentProfile) {
+        const res = await window.GamificationEngine.registrarFalloOHelpEnRescate(window.AuthUI.currentProfile);
+        if (res.reset) {
+          window.AuthUI.currentProfile = res.profile;
+          if (window.GamificationUI) {
+            window.GamificationUI.actualizarHUD();
+            window.GamificationUI.showToast({
+              icon: '🆘',
+              title: 'Rescate reiniciado a 0',
+              subtitle: 'Se consultó la resolución durante la Misión de Rescate.',
+              tone: 'amber'
+            });
+          }
+        }
+      }
+    }
+
     renderizarDetalleEjercicio();
   }
 }
@@ -1409,8 +1626,9 @@ function ocultarSolucionPaso(ejercicioId, pasoId) {
   renderizarDetalleEjercicio();
 }
 
-// Verificación matemática y numérica con tolerancia
-function verificarRespuesta(pasoId) {
+// Verificación matemática y numérica con tolerancia + Gamificación
+async function verificarRespuesta(pasoId) {
+  if (AppState._verificandoRespuesta) return;
   const input = document.getElementById('input-respuesta');
   const feedback = document.getElementById('feedback-paso');
   if (!input || !feedback) return;
@@ -1426,43 +1644,155 @@ function verificarRespuesta(pasoId) {
 
   const banco = getBancoEjerciciosActual();
   const ejercicio = banco.find(e => e.id === AppState.ejercicioActualId);
+  if (!ejercicio) return;
   const paso = ejercicio.pasos.find(p => p.id === pasoId);
   if (!paso) return;
 
   const esperado = (paso.valorEsperado !== undefined ? paso.valorEsperado : paso.solucion);
   const tolerancia = paso.tolerancia || 0.05; // Por defecto 5% de tolerancia
-
-  // Cálculo de error relativo y absoluto
   const errorAbsoluto = Math.abs(valorIngresado - esperado);
   const margenPermitido = Math.max(Math.abs(esperado * tolerancia), 0.01);
+  const clave = `${ejercicio.id}_${pasoId}`;
 
-  if (errorAbsoluto <= margenPermitido) {
+  if (
+    AppState.progresoUsuario[ejercicio.id] &&
+    Array.isArray(AppState.progresoUsuario[ejercicio.id].pasosCompletados) &&
+    AppState.progresoUsuario[ejercicio.id].pasosCompletados.includes(pasoId)
+  ) {
+    return;
+  }
+
+  AppState._verificandoRespuesta = true;
+  try {
+    if (errorAbsoluto <= margenPermitido) {
     // ¡RESPUESTA CORRECTA!
-    feedback.className = "mt-2 block text-xs font-mono text-emerald-400";
-    feedback.innerHTML = formatearTextoConLatex(`✓ <strong>¡Correcto!</strong> $${valorIngresado}\\text{ ${paso.unidad}}$.`);
-
-    // Mostrar inmediatamente la justificación para este paso
-    const clave = `${ejercicio.id}_${pasoId}`;
     AppState.solucionReveladaPorPaso[clave] = true;
 
-    // Registrar en progreso
     if (!AppState.progresoUsuario[ejercicio.id]) {
       AppState.progresoUsuario[ejercicio.id] = { pasosCompletados: [] };
     }
+    const ejercicioCompletadoAntes =
+      AppState.progresoUsuario[ejercicio.id].pasosCompletados.length === ejercicio.pasos.length;
+
     if (!AppState.progresoUsuario[ejercicio.id].pasosCompletados.includes(pasoId)) {
       AppState.progresoUsuario[ejercicio.id].pasosCompletados.push(pasoId);
     }
+    const ejercicioCompletadoAhora =
+      AppState.progresoUsuario[ejercicio.id].pasosCompletados.length === ejercicio.pasos.length;
+
     guardarProgreso();
 
-    // Actualizar UI tras un breve delay o al presionar continuar
+    // Procesar recompensas en Motor de Gamificación
+    let rewardText = '';
+    if (window.GamificationEngine && window.AuthUI && window.AuthUI.currentProfile) {
+      try {
+        const reward = await window.GamificationEngine.registrarPasoResuelto({
+          profile: window.AuthUI.currentProfile,
+          course: window.AuthUI.currentCourse,
+          materiaId: AppState.materiaSeleccionada,
+          ejercicio,
+          paso,
+          erroresEnPaso: AppState.intentosPorPaso[clave] || 0,
+          pistasUsadas: AppState.pistasReveladasPorPaso[clave] || 0,
+          solucionReveladaAntes: !!AppState.solucionConsultadaAntesPorPaso[clave],
+          ejercicioCompletadoAntes,
+          ejercicioCompletadoAhora
+        });
+
+        if (reward) {
+          window.AuthUI.currentProfile = reward.profile;
+          if (window.GamificationUI) {
+            window.GamificationUI.actualizarHUD();
+          }
+
+          if (!reward.alreadyAwarded && reward.xpGained > 0) {
+            rewardText = ` · <span class="text-amber-500 dark:text-amber-400 font-bold">+${reward.xpGained} XP</span>` +
+              (reward.voltiosGained > 0 ? ` <span class="text-yellow-500">+${reward.voltiosGained}⚡</span>` : '');
+          } else if (reward.alreadyAwarded) {
+            rewardText = ` · <span class="text-slate-400">Repaso</span>`;
+          }
+
+          if (ejercicioCompletadoAhora && !ejercicioCompletadoAntes) {
+            AppState.ultimoRewardEjercicio = reward;
+          }
+
+          if (window.GamificationUI) {
+            if (reward.rescueCompletedNow) {
+              window.GamificationUI.showToast({
+                icon: '🦅',
+                title: '¡Misión de Rescate Superada!',
+                subtitle: `Recuperaste intacta tu racha de ${reward.rescueRestoredStreak} semana(s).`,
+                tone: 'emerald',
+                duration: 6000
+              });
+            }
+            if (reward.streakGoalCompletedNow) {
+              window.GamificationUI.showToast({
+                icon: '🔥',
+                title: '¡Meta semanal cumplida!',
+                subtitle: `Tu racha semanal subió a ${reward.profile.streak_current} semana(s) (+100 XP · +30⚡).`,
+                tone: 'amber',
+                duration: 5500
+              });
+            }
+            if (reward.challengeCompletedNow) {
+              window.GamificationUI.showToast({
+                icon: '🎯',
+                title: '¡Desafío Semanal completado!',
+                subtitle: 'Sumaste XP y Voltios extra para vos y tu curso.',
+                tone: 'purple',
+                duration: 5500
+              });
+            }
+            if (reward.leveledUpTo) {
+              window.GamificationUI.showToast({
+                icon: reward.leveledUpTo.icono,
+                title: `¡Nuevo Rango: ${reward.leveledUpTo.nombre}!`,
+                subtitle: 'Tu desempeño en la cátedra sigue creciendo.',
+                tone: 'blue',
+                duration: 5500
+              });
+            }
+            (reward.unlockedBadges || []).forEach((b) => {
+              window.GamificationUI.showToast({
+                icon: b.icono,
+                title: `Insignia desbloqueada: ${b.nombre}`,
+                subtitle: b.descripcion,
+                tone: 'emerald',
+                duration: 5000
+              });
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Error en motor de gamificación:', e);
+      }
+    }
+
+    feedback.className = "mt-2 block text-xs font-mono text-emerald-500 dark:text-emerald-400";
+    feedback.innerHTML = formatearTextoConLatex(`✓ <strong>¡Correcto!</strong> $${valorIngresado}\\text{ ${paso.unidad}}$`) + rewardText;
+
+    // Actualizar UI tras un breve delay para que el alumno vea el feedback XP
     setTimeout(() => {
       renderizarListaEjercicios();
       renderizarDetalleEjercicio();
       actualizarEstadisticasGenerales();
-    }, 700);
+    }, 900);
 
   } else {
-    // Respuesta incorrecta: dar orientación
+    // Respuesta incorrecta: registrar intento y verificar Misión de Rescate
+    AppState.intentosPorPaso[clave] = (AppState.intentosPorPaso[clave] || 0) + 1;
+
+    let rescueResetNote = '';
+    if (window.GamificationEngine && window.AuthUI && window.AuthUI.currentProfile) {
+      const res = await window.GamificationEngine.registrarFalloOHelpEnRescate(window.AuthUI.currentProfile);
+      if (res.reset) {
+        window.AuthUI.currentProfile = res.profile;
+        if (window.GamificationUI) window.GamificationUI.actualizarHUD();
+        rescueResetNote = ' (Rescate reiniciado a 0; seguís teniendo tiempo).';
+      }
+    }
+
     const ratio = valorIngresado / esperado;
     let orientacion = "";
     
@@ -1472,8 +1802,11 @@ function verificarRespuesta(pasoId) {
       orientacion = " (Verifica el signo).";
     }
 
-    feedback.className = "mt-2 block text-xs font-mono text-rose-400";
-    feedback.innerHTML = formatearTextoConLatex(`✕ El valor ingresado ($${valorIngresado}\\text{ ${paso.unidad}}$) no coincide.${orientacion}`);
+    feedback.className = "mt-2 block text-xs font-mono text-rose-500 dark:text-rose-400";
+    feedback.innerHTML = formatearTextoConLatex(`✕ El valor ingresado ($${valorIngresado}\\text{ ${paso.unidad}}$) no coincide.${orientacion}${rescueResetNote}`);
+    }
+  } finally {
+    AppState._verificandoRespuesta = false;
   }
 }
 
@@ -1481,6 +1814,7 @@ function verificarRespuesta(pasoId) {
 function cerrarModalFelicitaciones() {
   const modal = document.getElementById('modal-felicitaciones');
   if (modal) modal.classList.add('hidden');
+  AppState.ultimoRewardEjercicio = null;
 }
 
 // Avanzar al siguiente ejercicio desde el modal de felicitaciones
@@ -1508,12 +1842,40 @@ function irAlSiguientePaso() {
 function mostrarModalFelicitaciones(ejercicio) {
   const modal = document.getElementById('modal-felicitaciones');
   const texto = document.getElementById('modal-felicitaciones-texto');
-  const btnSiguiente = document.getElementById('btn-modal-siguiente-ejercicio');
+  const xpBox = document.getElementById('modal-felicitaciones-xp');
 
   if (modal) {
     if (texto && ejercicio) {
       texto.innerText = `¡Excelente trabajo! Has resuelto correctamente todos los pasos de "${(ejercicio.titulo || 'este ejercicio').replace(/\$/g, '')}".`;
     }
+
+    if (xpBox) {
+      const reward = AppState.ultimoRewardEjercicio;
+      if (reward && reward.breakdown && reward.breakdown.length > 0) {
+        const esc = window.escapeHtml || ((s) => s);
+        xpBox.classList.remove('hidden');
+        xpBox.innerHTML = `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2 text-xs font-mono">
+            <div class="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <span>Recompensa obtenida</span>
+              <span class="text-amber-600 dark:text-amber-400">+${reward.xpGained} XP · +${reward.voltiosGained}⚡</span>
+            </div>
+            <div class="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              ${reward.breakdown.map((item) => `
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate font-sans">${esc(item.label)}</span>
+                  <span class="shrink-0 text-emerald-600 dark:text-emerald-400">+${item.xp} XP${item.voltios ? ` +${item.voltios}⚡` : ''}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        xpBox.classList.add('hidden');
+        xpBox.innerHTML = '';
+      }
+    }
+
     modal.classList.remove('hidden');
   } else {
     // Respaldo con confirmación nativa si el modal HTML no estuviera presente

@@ -187,6 +187,12 @@ input[type="number"] {
   aside,
   #vista-seleccion-materias,
   #vista-materia-ejercicios,
+  #vista-auth,
+  #vista-gamificacion,
+  #vista-admin,
+  #pwa-install-banner,
+  #toast-container,
+  #gamification-hud-portal,
   #backdrop-lista-ejercicios,
   .print\\:hidden,
   button {
@@ -371,4 +377,34 @@ input[type="number"] {
 .dark #vista-compendio-teoria svg text[fill="#991b1b"] {
   fill: #fca5a5;
 }
+
+/* ==========================================================================
+   ANIMACIONES PWA, TOASTS Y GAMIFICACIÓN
+   ========================================================================== */
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pulseFlame {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.animate-pulse-flame {
+  display: inline-block;
+  animation: pulseFlame 2.2s ease-in-out infinite;
+}
+
 

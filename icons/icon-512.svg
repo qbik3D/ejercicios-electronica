@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="94" fill="none" stroke="url(#accent)" stroke-opacity="0.35" stroke-width="6"/>
+  <!-- Trazas de circuito -->
+  <path d="M64 160 H128 L160 128 H224" fill="none" stroke="#1e3a8a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M448 352 H384 L352 384 H288" fill="none" stroke="#312e81" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="224" cy="128" r="10" fill="#38bdf8"/>
+  <circle cx="288" cy="384" r="10" fill="#8b5cf6"/>
+  <!-- Anillo Q -->
+  <circle cx="256" cy="250" r="118" fill="none" stroke="url(#accent)" stroke-width="28"/>
+  <!-- Cola Q -->
+  <path d="M294 298 L368 372" stroke="url(#accent)" stroke-width="28" stroke-linecap="round"/>
+  <!-- Onda sinusoidal interior -->
+  <path d="M180 250 C202 196, 224 196, 256 250 C288 304, 310 304, 332 250" fill="none" stroke="#f8fafc" stroke-width="14" stroke-linecap="round"/>
+</svg>
