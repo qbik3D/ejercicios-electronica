@@ -1,20 +1,23 @@
 -- ============================================================================
--- QBIK CÁTEDRA INTERACTIVA - ESQUEMA POSTGRESQL PARA SUPABASE (AUTH + RLS)
+-- QBIK CÁTEDRA UNLaM v4.1 - ESQUEMA COMPLETO POSTGRESQL PARA SUPABASE
 -- ============================================================================
--- Instrucciones:
--- 1. Abre tu proyecto en Supabase -> SQL Editor -> New Query.
--- 2. Pega y ejecuta este archivo completo.
--- 3. Copia URL y Anon Key en js/supabase-config.js.
+-- Para instalaciones nuevas:
+--   Ejecutar este archivo completo en Supabase -> SQL Editor -> New Query.
+-- Si ya ejecutaste la versión v3 previa:
+--   Ejecutá `supabase/migration_v4_roles.sql` en lugar de este archivo.
 -- ============================================================================
 
--- 1. TABLA DE CURSOS / COMISIONES
+-- 1. TABLA DE COMISIONES / CURSOS
 create table if not exists public.courses (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   code text unique not null,
   description text not null default '',
+  subject_id text,
+  teacher_id uuid,
   default_subjects text[] not null default '{}',
   weekly_goal_steps int not null default 10,
+  strict_order boolean not null default true,
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -24,7 +27,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
   full_name text not null,
-  role text not null default 'student' check (role in ('student', 'admin')),
+  role text not null default 'student' check (role in ('student', 'teacher', 'admin')),
   course_id uuid references public.courses(id) on delete set null,
   enabled_subjects text[] not null default '{}',
   approved boolean not null default false,
@@ -44,7 +47,21 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
--- 3. ACTIVIDAD SEMANAL (RACHAS, METAS Y DESAFÍOS)
+alter table public.courses
+  drop constraint if exists courses_teacher_id_fkey;
+alter table public.courses
+  add constraint courses_teacher_id_fkey
+  foreign key (teacher_id) references public.profiles(id) on delete set null;
+
+-- 3. INSCRIPCIONES MÚLTIPLES POR COMISIÓN
+create table if not exists public.course_enrollments (
+  course_id uuid not null references public.courses(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  enrolled_at timestamptz not null default now(),
+  primary key (course_id, user_id)
+);
+
+-- 4. ACTIVIDAD SEMANAL (RACHAS, METAS Y DESAFÍOS)
 create table if not exists public.weekly_activity (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -60,7 +77,7 @@ create table if not exists public.weekly_activity (
   unique (user_id, week_key)
 );
 
--- 4. PROGRESO DE EJERCICIOS POR MATERIA
+-- 5. PROGRESO DE EJERCICIOS Y LECTURAS POR MATERIA
 create table if not exists public.user_progress (
   user_id uuid not null references public.profiles(id) on delete cascade,
   subject_id text not null,
@@ -70,7 +87,7 @@ create table if not exists public.user_progress (
   primary key (user_id, subject_id)
 );
 
--- 5. HISTORIAL DE EVENTOS DE GAMIFICACIÓN
+-- 6. HISTORIAL DE EVENTOS DE GAMIFICACIÓN
 create table if not exists public.gamification_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -81,7 +98,7 @@ create table if not exists public.gamification_events (
   created_at timestamptz not null default now()
 );
 
--- 6. CONFIGURACIÓN GLOBAL DE LA PLATAFORMA
+-- 7. CONFIGURACIÓN GLOBAL DE LA PLATAFORMA
 create table if not exists public.app_settings (
   key text primary key,
   value jsonb not null,
@@ -103,8 +120,10 @@ values (
 )
 on conflict (key) do nothing;
 
--- Índices útiles
+create index if not exists idx_courses_subject_id on public.courses(subject_id);
+create index if not exists idx_courses_teacher_id on public.courses(teacher_id);
 create index if not exists idx_profiles_course_id on public.profiles(course_id);
+create index if not exists idx_course_enrollments_user_id on public.course_enrollments(user_id);
 create index if not exists idx_weekly_activity_week_key on public.weekly_activity(week_key);
 create index if not exists idx_gamification_events_user_date on public.gamification_events(user_id, created_at desc);
 
@@ -112,7 +131,6 @@ create index if not exists idx_gamification_events_user_date on public.gamificat
 -- FUNCIONES AUXILIARES Y TRIGGERS
 -- ============================================================================
 
--- Actualización automática de updated_at
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
@@ -143,7 +161,6 @@ create trigger trg_app_settings_updated_at
   before update on public.app_settings
   for each row execute function public.touch_updated_at();
 
--- Helper SECURITY DEFINER para consultar si el usuario actual es admin sin recursión RLS
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -159,7 +176,77 @@ as $$
   );
 $$;
 
--- Trigger: crear perfil automáticamente al registrarse en auth.users
+create or replace function public.is_teacher()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+      and role in ('teacher', 'admin')
+  );
+$$;
+
+create or replace function public.teacher_manages_subject(target_subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and (
+        p.role = 'admin'
+        or (
+          p.role = 'teacher'
+          and target_subject_id is not null
+          and target_subject_id = any(coalesce(p.enabled_subjects, '{}'))
+        )
+      )
+  );
+$$;
+
+create or replace function public.teacher_manages_course(target_course_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    join public.courses c on c.id = target_course_id
+    where p.id = auth.uid()
+      and (
+        p.role = 'admin'
+        or (
+          p.role = 'teacher'
+          and (
+            c.teacher_id = p.id
+            or (
+              c.subject_id is not null
+              and c.subject_id = any(coalesce(p.enabled_subjects, '{}'))
+              and coalesce(c.default_subjects, '{}') <@ coalesce(p.enabled_subjects, '{}')
+            )
+            or (
+              c.subject_id is null
+              and coalesce(array_length(c.default_subjects, 1), 0) > 0
+              and c.default_subjects <@ coalesce(p.enabled_subjects, '{}')
+            )
+          )
+        )
+      )
+  );
+$$;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -170,7 +257,9 @@ declare
   v_full_name text;
   v_invite_code text;
   v_course_id uuid := null;
+  v_subject_id text := null;
   v_default_subjects text[] := '{}';
+  v_final_subjects text[] := '{}';
 begin
   v_full_name := nullif(trim(coalesce(new.raw_user_meta_data->>'full_name', '')), '');
   if v_full_name is null then
@@ -180,12 +269,17 @@ begin
   v_invite_code := nullif(upper(trim(coalesce(new.raw_user_meta_data->>'invite_code', ''))), '');
 
   if v_invite_code is not null then
-    select id, coalesce(default_subjects, '{}')
-      into v_course_id, v_default_subjects
+    select id, subject_id, coalesce(default_subjects, '{}')
+      into v_course_id, v_subject_id, v_default_subjects
       from public.courses
      where active = true
        and upper(trim(code)) = v_invite_code
      limit 1;
+  end if;
+
+  v_final_subjects := coalesce(v_default_subjects, '{}');
+  if v_subject_id is not null and not (v_subject_id = any(v_final_subjects)) then
+    v_final_subjects := array_append(v_final_subjects, v_subject_id);
   end if;
 
   insert into public.profiles (
@@ -203,10 +297,16 @@ begin
     v_full_name,
     'student',
     v_course_id,
-    coalesce(v_default_subjects, '{}'),
+    v_final_subjects,
     (v_course_id is not null)
   )
   on conflict (id) do nothing;
+
+  if v_course_id is not null then
+    insert into public.course_enrollments (course_id, user_id)
+    values (v_course_id, new.id)
+    on conflict (course_id, user_id) do nothing;
+  end if;
 
   return new;
 end;
@@ -217,7 +317,6 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Trigger: impedir escalación de privilegios por el alumno en public.profiles
 create or replace function public.prevent_profile_privilege_escalation()
 returns trigger
 language plpgsql
@@ -225,7 +324,6 @@ security definer
 set search_path = public
 as $$
 begin
-  -- Permitir cambios desde SQL Editor (auth.uid() is null), service_role, admins o RPC controlada de canje de código
   if auth.uid() is null
      or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'
      or coalesce(current_setting('app.allow_invite_update', true), '') = 'on'
@@ -237,7 +335,7 @@ begin
      or new.enabled_subjects is distinct from old.enabled_subjects
      or new.course_id is distinct from old.course_id
      or new.approved is distinct from old.approved then
-    raise exception 'No tienes permisos para modificar tu rol, curso o materias asignadas.';
+    raise exception 'No tienes permisos para modificar tu rol, comisión o materias asignadas.';
   end if;
 
   return new;
@@ -249,7 +347,10 @@ create trigger trg_prevent_profile_privilege_escalation
   before update on public.profiles
   for each row execute function public.prevent_profile_privilege_escalation();
 
--- RPC: Canjear código de invitación de curso estando autenticado
+-- ============================================================================
+-- RPCS DE INSCRIPCIÓN, DOCENTE Y SCOREBOARDS
+-- ============================================================================
+
 create or replace function public.redeem_course_invite_code(invite_code text)
 returns jsonb
 language plpgsql
@@ -261,16 +362,17 @@ declare
   v_code text;
   v_course public.courses%rowtype;
   v_profile public.profiles%rowtype;
+  v_course_subjects text[];
   v_merged_subjects text[];
 begin
   v_uid := auth.uid();
   if v_uid is null then
-    raise exception 'Debes iniciar sesión para canjear un código de curso.';
+    raise exception 'Debes iniciar sesión para canjear un código de comisión.';
   end if;
 
   v_code := upper(trim(coalesce(invite_code, '')));
   if v_code = '' then
-    raise exception 'Ingresa un código de curso válido.';
+    raise exception 'Ingresa un código de comisión válido.';
   end if;
 
   select *
@@ -281,7 +383,7 @@ begin
    limit 1;
 
   if not found then
-    raise exception 'Código de curso inválido o inactivo.';
+    raise exception 'Código de comisión inválido o inactivo.';
   end if;
 
   select * into v_profile from public.profiles where id = v_uid;
@@ -289,16 +391,23 @@ begin
     raise exception 'Perfil de usuario no encontrado.';
   end if;
 
+  v_course_subjects := coalesce(v_course.default_subjects, '{}');
+  if v_course.subject_id is not null then
+    v_course_subjects := v_course_subjects || array[v_course.subject_id];
+  end if;
+
   select array(
-    select distinct unnest(
-      coalesce(v_profile.enabled_subjects, '{}') || coalesce(v_course.default_subjects, '{}')
-    )
+    select distinct unnest(coalesce(v_profile.enabled_subjects, '{}') || v_course_subjects)
   ) into v_merged_subjects;
+
+  insert into public.course_enrollments (course_id, user_id)
+  values (v_course.id, v_uid)
+  on conflict (course_id, user_id) do nothing;
 
   perform set_config('app.allow_invite_update', 'on', true);
 
   update public.profiles
-     set course_id = v_course.id,
+     set course_id = coalesce(course_id, v_course.id),
          enabled_subjects = coalesce(v_merged_subjects, '{}'),
          approved = true
    where id = v_uid
@@ -311,7 +420,195 @@ begin
 end;
 $$;
 
--- RPC: Scoreboard / Copa entre Cursos (por promedio semanal de XP)
+create or replace function public.teacher_enroll_student_by_email(
+  target_course_id uuid,
+  student_email text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_course public.courses%rowtype;
+  v_student public.profiles%rowtype;
+  v_course_subjects text[];
+  v_merged_subjects text[];
+begin
+  if auth.uid() is null or not public.teacher_manages_course(target_course_id) then
+    raise exception 'No tienes permisos para administrar esta comisión.';
+  end if;
+
+  select * into v_course from public.courses where id = target_course_id;
+  if not found then
+    raise exception 'Comisión no encontrada.';
+  end if;
+
+  select *
+    into v_student
+    from public.profiles
+   where lower(trim(email)) = lower(trim(coalesce(student_email, '')))
+   limit 1;
+
+  if not found then
+    raise exception 'No existe un usuario registrado con ese correo electrónico.';
+  end if;
+
+  insert into public.course_enrollments (course_id, user_id)
+  values (v_course.id, v_student.id)
+  on conflict (course_id, user_id) do nothing;
+
+  v_course_subjects := coalesce(v_course.default_subjects, '{}');
+  if v_course.subject_id is not null then
+    v_course_subjects := v_course_subjects || array[v_course.subject_id];
+  end if;
+
+  select array(
+    select distinct unnest(coalesce(v_student.enabled_subjects, '{}') || v_course_subjects)
+  ) into v_merged_subjects;
+
+  perform set_config('app.allow_invite_update', 'on', true);
+
+  update public.profiles
+     set course_id = coalesce(course_id, v_course.id),
+         enabled_subjects = coalesce(v_merged_subjects, '{}'),
+         approved = true
+   where id = v_student.id
+   returning * into v_student;
+
+  return jsonb_build_object(
+    'user_id', v_student.id,
+    'full_name', v_student.full_name,
+    'email', v_student.email,
+    'role', v_student.role,
+    'xp_total', v_student.xp_total,
+    'streak_current', v_student.streak_current
+  );
+end;
+$$;
+
+create or replace function public.teacher_remove_student_from_course(
+  target_course_id uuid,
+  target_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_course public.courses%rowtype;
+  v_student public.profiles%rowtype;
+  v_fallback_course_id uuid;
+  v_course_subjects text[];
+  v_remaining_subjects text[];
+  v_next_subjects text[];
+begin
+  if auth.uid() is null or not public.teacher_manages_course(target_course_id) then
+    raise exception 'No tienes permisos para administrar esta comisión.';
+  end if;
+
+  select * into v_course from public.courses where id = target_course_id;
+  select * into v_student from public.profiles where id = target_user_id;
+  if not found then
+    return false;
+  end if;
+
+  delete from public.course_enrollments
+   where course_id = target_course_id
+     and user_id = target_user_id;
+
+  select ce.course_id
+    into v_fallback_course_id
+    from public.course_enrollments ce
+   where ce.user_id = target_user_id
+   order by ce.enrolled_at asc
+   limit 1;
+
+  v_course_subjects := coalesce(v_course.default_subjects, '{}');
+  if v_course.subject_id is not null then
+    v_course_subjects := v_course_subjects || array[v_course.subject_id];
+  end if;
+
+  select coalesce(array_agg(distinct s), '{}')
+    into v_remaining_subjects
+    from (
+      select unnest(
+        coalesce(c.default_subjects, '{}') ||
+        case when c.subject_id is not null then array[c.subject_id] else '{}'::text[] end
+      ) as s
+      from public.course_enrollments ce
+      join public.courses c on c.id = ce.course_id
+      where ce.user_id = target_user_id
+    ) sub;
+
+  if v_student.role = 'student' then
+    select coalesce(array_agg(s), '{}')
+      into v_next_subjects
+      from (
+        select unnest(coalesce(v_student.enabled_subjects, '{}')) as s
+      ) cur
+      where not (cur.s = any(v_course_subjects))
+         or (cur.s = any(v_remaining_subjects));
+  else
+    v_next_subjects := v_student.enabled_subjects;
+  end if;
+
+  perform set_config('app.allow_invite_update', 'on', true);
+
+  update public.profiles
+     set course_id = case when course_id = target_course_id then v_fallback_course_id else course_id end,
+         enabled_subjects = coalesce(v_next_subjects, '{}')
+   where id = target_user_id;
+
+  return true;
+end;
+$$;
+
+create or replace function public.teacher_list_course_students(target_course_id uuid)
+returns table (
+  user_id uuid,
+  full_name text,
+  email text,
+  role text,
+  xp_total int,
+  streak_current int,
+  streak_freezes int,
+  enrolled_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with course_members as (
+    select ce.user_id, ce.enrolled_at
+    from public.course_enrollments ce
+    where ce.course_id = target_course_id
+    union
+    select p.id as user_id, p.created_at as enrolled_at
+    from public.profiles p
+    where p.course_id = target_course_id
+      and not exists (
+        select 1 from public.course_enrollments ce2
+        where ce2.course_id = target_course_id and ce2.user_id = p.id
+      )
+  )
+  select
+    p.id as user_id,
+    p.full_name,
+    p.email,
+    p.role,
+    p.xp_total,
+    p.streak_current,
+    p.streak_freezes,
+    cm.enrolled_at
+  from course_members cm
+  join public.profiles p on p.id = cm.user_id
+  where public.teacher_manages_course(target_course_id)
+  order by p.role asc, p.xp_total desc, p.full_name asc;
+$$;
+
 create or replace function public.get_course_scoreboard(target_week text)
 returns table (
   course_id uuid,
@@ -331,20 +628,28 @@ stable
 security definer
 set search_path = public
 as $$
-  with member_stats as (
+  with effective_enrollments as (
+    select ce.course_id, ce.user_id
+    from public.course_enrollments ce
+    union
+    select p.course_id, p.id as user_id
+    from public.profiles p
+    where p.course_id is not null
+  ),
+  member_stats as (
     select
       p.id as user_id,
       p.full_name,
-      p.course_id,
+      ee.course_id,
       p.xp_total,
       p.streak_current,
       coalesce(wa.xp_earned, 0) as weekly_xp,
       coalesce(wa.steps_completed, 0) as weekly_steps
-    from public.profiles p
+    from effective_enrollments ee
+    join public.profiles p on p.id = ee.user_id
     left join public.weekly_activity wa
       on wa.user_id = p.id
      and wa.week_key = target_week
-    where p.course_id is not null
   )
   select
     c.id as course_id,
@@ -377,7 +682,6 @@ as $$
   order by avg_weekly_xp desc, total_weekly_xp desc, member_count desc;
 $$;
 
--- RPC: Ranking Individual (Global o filtrado por curso)
 create or replace function public.get_individual_scoreboard(
   target_week text,
   filter_course_id uuid default null
@@ -401,24 +705,36 @@ as $$
   select
     p.id as user_id,
     p.full_name,
-    p.course_id,
-    coalesce(c.name, 'Sin curso') as course_name,
+    coalesce(filter_course_id, p.course_id) as course_id,
+    coalesce(c.name, 'Sin comisión') as course_name,
     coalesce(wa.xp_earned, 0) as weekly_xp,
     p.xp_total,
     p.streak_current,
     p.streak_best,
     coalesce(array_length(p.badges, 1), 0) as badges_count
   from public.profiles p
-  left join public.courses c on c.id = p.course_id
+  left join public.courses c
+    on c.id = coalesce(filter_course_id, p.course_id)
   left join public.weekly_activity wa
     on wa.user_id = p.id
    and wa.week_key = target_week
-  where (filter_course_id is null or p.course_id = filter_course_id)
+  where (
+    filter_course_id is null
+    or p.course_id = filter_course_id
+    or exists (
+      select 1
+      from public.course_enrollments ce
+      where ce.course_id = filter_course_id
+        and ce.user_id = p.id
+    )
+  )
   order by weekly_xp desc, p.xp_total desc, p.streak_current desc;
 $$;
 
--- Permisos de ejecución para RPCs
 grant execute on function public.redeem_course_invite_code(text) to authenticated;
+grant execute on function public.teacher_enroll_student_by_email(uuid, text) to authenticated;
+grant execute on function public.teacher_remove_student_from_course(uuid, uuid) to authenticated;
+grant execute on function public.teacher_list_course_students(uuid) to authenticated;
 grant execute on function public.get_course_scoreboard(text) to authenticated;
 grant execute on function public.get_individual_scoreboard(text, uuid) to authenticated;
 
@@ -428,17 +744,17 @@ grant execute on function public.get_individual_scoreboard(text, uuid) to authen
 
 alter table public.courses enable row level security;
 alter table public.profiles enable row level security;
+alter table public.course_enrollments enable row level security;
 alter table public.weekly_activity enable row level security;
 alter table public.user_progress enable row level security;
 alter table public.gamification_events enable row level security;
 alter table public.app_settings enable row level security;
 
--- courses
 drop policy if exists "courses_select_authenticated" on public.courses;
 create policy "courses_select_authenticated"
   on public.courses for select
   to authenticated
-  using (active = true or public.is_admin());
+  using (active = true or public.is_admin() or public.teacher_manages_course(id));
 
 drop policy if exists "courses_admin_all" on public.courses;
 create policy "courses_admin_all"
@@ -447,7 +763,23 @@ create policy "courses_admin_all"
   using (public.is_admin())
   with check (public.is_admin());
 
--- profiles
+drop policy if exists "courses_teacher_manage_own_subjects" on public.courses;
+create policy "courses_teacher_manage_own_subjects"
+  on public.courses for all
+  to authenticated
+  using (public.is_teacher() and public.teacher_manages_course(id))
+  with check (
+    public.is_teacher()
+    and subject_id is not null
+    and public.teacher_manages_subject(subject_id)
+    and coalesce(default_subjects, '{}') <@ (
+      select coalesce(p.enabled_subjects, '{}')
+      from public.profiles p
+      where p.id = auth.uid()
+    )
+    and (teacher_id is null or teacher_id = auth.uid())
+  );
+
 drop policy if exists "profiles_select_own_or_admin" on public.profiles;
 create policy "profiles_select_own_or_admin"
   on public.profiles for select
@@ -461,7 +793,23 @@ create policy "profiles_update_own_or_admin"
   using (auth.uid() = id or public.is_admin())
   with check (auth.uid() = id or public.is_admin());
 
--- weekly_activity
+drop policy if exists "enrollments_select_own_or_manager" on public.course_enrollments;
+create policy "enrollments_select_own_or_manager"
+  on public.course_enrollments for select
+  to authenticated
+  using (
+    user_id = auth.uid()
+    or public.is_admin()
+    or public.teacher_manages_course(course_id)
+  );
+
+drop policy if exists "enrollments_manage_teacher_or_admin" on public.course_enrollments;
+create policy "enrollments_manage_teacher_or_admin"
+  on public.course_enrollments for all
+  to authenticated
+  using (public.is_admin() or public.teacher_manages_course(course_id))
+  with check (public.is_admin() or public.teacher_manages_course(course_id));
+
 drop policy if exists "weekly_activity_select_own_or_admin" on public.weekly_activity;
 create policy "weekly_activity_select_own_or_admin"
   on public.weekly_activity for select
@@ -481,7 +829,6 @@ create policy "weekly_activity_update_own"
   using (auth.uid() = user_id or public.is_admin())
   with check (auth.uid() = user_id or public.is_admin());
 
--- user_progress
 drop policy if exists "user_progress_own_or_admin" on public.user_progress;
 create policy "user_progress_own_or_admin"
   on public.user_progress for all
@@ -489,7 +836,6 @@ create policy "user_progress_own_or_admin"
   using (auth.uid() = user_id or public.is_admin())
   with check (auth.uid() = user_id or public.is_admin());
 
--- gamification_events
 drop policy if exists "gamification_events_select_own_or_admin" on public.gamification_events;
 create policy "gamification_events_select_own_or_admin"
   on public.gamification_events for select
@@ -502,7 +848,6 @@ create policy "gamification_events_insert_own_or_admin"
   to authenticated
   with check (auth.uid() = user_id or public.is_admin());
 
--- app_settings
 drop policy if exists "app_settings_select_authenticated" on public.app_settings;
 create policy "app_settings_select_authenticated"
   on public.app_settings for select
@@ -517,19 +862,7 @@ create policy "app_settings_admin_all"
   with check (public.is_admin());
 
 -- ============================================================================
--- DATOS INICIALES OPCIONALES (DESCOMENTAR SI DESEAS CURSOS LISTOS)
--- ============================================================================
-/*
-insert into public.courses (name, code, description, default_subjects, weekly_goal_steps)
-values
-  ('Electrónica I - Turno Noche', 'E1-TN26', 'Comisión 2026 de Electrónica I', array['electronica-1'], 10),
-  ('Teoría de Circuitos III - 2026', 'TC3-26', 'Curso de Síntesis de Redes y Cuadripolos', array['circuitos-3', 'electronica-1'], 10),
-  ('Electrónica Aplicada I - Mañana', 'EA1-TM26', 'Comisión de Amplificadores y Realimentación', array['electronica-aplicada-1', 'electronica-2'], 10)
-on conflict (code) do nothing;
-*/
-
--- ============================================================================
--- PROMOVER A ADMINISTRADOR (EJECUTAR LUEGO DE REGISTRAR TU USUARIO)
+-- PROMOVER A ADMINISTRADOR O DOCENTE
 -- ============================================================================
 -- update public.profiles
 -- set role = 'admin',

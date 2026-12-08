@@ -68,7 +68,18 @@ window.DataService = {
     try {
       const raw = localStorage.getItem(this.DEMO_DB_KEY);
       if (raw) {
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.course_enrollments)) {
+          parsed.course_enrollments = (parsed.users || [])
+            .filter((u) => u.course_id)
+            .map((u) => ({
+              course_id: u.course_id,
+              user_id: u.id,
+              enrolled_at: u.created_at || new Date().toISOString()
+            }));
+          this._saveDemoDb(parsed);
+        }
+        return parsed;
       }
     } catch (e) {
       console.warn('Error leyendo Demo DB, regenerando semilla:', e);
@@ -100,11 +111,14 @@ window.DataService = {
     const courses = [
       {
         id: 'curso-tc3-26',
-        name: 'Teoría de Circuitos III - 2026',
+        name: 'Teoría de Circuitos III - Comisión M1',
         code: 'TC3-26',
-        description: 'Comisión de Síntesis de Redes, Cuadripolos y Filtros',
-        default_subjects: ['circuitos-3', 'electronica-1'],
+        description: 'UNLaM · Comisión M1 de Síntesis de Redes y Cuadripolos',
+        subject_id: 'circuitos-3',
+        teacher_id: 'demo-teacher-1',
+        default_subjects: ['circuitos-3'],
         weekly_goal_steps: 10,
+        strict_order: true,
         active: true,
         created_at: nowIso
       },
@@ -112,9 +126,12 @@ window.DataService = {
         id: 'curso-e1-tn',
         name: 'Electrónica I - Turno Noche',
         code: 'E1-TN26',
-        description: 'Comisión Turno Noche: Continua, Diodos y BJT',
+        description: 'UNLaM · Comisión Turno Noche: Continua, Diodos y BJT',
+        subject_id: 'electronica-1',
+        teacher_id: 'demo-admin-1',
         default_subjects: ['electronica-1'],
         weekly_goal_steps: 10,
+        strict_order: true,
         active: true,
         created_at: nowIso
       },
@@ -122,9 +139,12 @@ window.DataService = {
         id: 'curso-ea1-tm',
         name: 'Electrónica Aplicada I - Mañana',
         code: 'EA1-TM26',
-        description: 'Comisión Mañana: Potencia, Diferenciales y Operacionales',
+        description: 'UNLaM · Comisión Mañana: Señales Fuertes y Realimentación',
+        subject_id: 'electronica-aplicada-1',
+        teacher_id: null,
         default_subjects: ['electronica-aplicada-1', 'electronica-2'],
         weekly_goal_steps: 10,
+        strict_order: true,
         active: true,
         created_at: nowIso
       }
@@ -135,7 +155,7 @@ window.DataService = {
         id: 'demo-admin-1',
         email: 'admin@qbik.com.ar',
         password_demo: 'admin123',
-        full_name: 'Ing. Docente (Admin)',
+        full_name: 'Ing. Gonzalo Admin',
         role: 'admin',
         course_id: 'curso-tc3-26',
         enabled_subjects: ['electronica-1', 'circuitos-3', 'electronica-aplicada-1', 'electronica-2'],
@@ -152,6 +172,30 @@ window.DataService = {
         double_xp_active: false,
         badges: ['primer_paso', 'primer_ejercicio', 'precision_quirurgica', 'racha_2', 'racha_4', 'polimata'],
         stats: { awardedSteps: {}, perfectStepsTotal: 22, exercisesCompletedTotal: 6, streakFreezeCount: 2 },
+        created_at: nowIso,
+        updated_at: nowIso
+      },
+      {
+        id: 'demo-teacher-1',
+        email: 'docente@qbik.com.ar',
+        password_demo: 'docente123',
+        full_name: 'Ing. Marcelo Márquez (Docente)',
+        role: 'teacher',
+        course_id: 'curso-tc3-26',
+        enabled_subjects: ['circuitos-3'],
+        approved: true,
+        xp_total: 980,
+        voltios: 150,
+        streak_current: 4,
+        streak_best: 4,
+        streak_last_completed_week: currentWeek,
+        streak_freezes: 1,
+        streak_broken_from: 0,
+        rescue_deadline: null,
+        rescue_progress: 0,
+        double_xp_active: false,
+        badges: ['primer_paso', 'primer_ejercicio'],
+        stats: { awardedSteps: {}, perfectStepsTotal: 10, exercisesCompletedTotal: 3 },
         created_at: nowIso,
         updated_at: nowIso
       },
@@ -366,8 +410,19 @@ window.DataService = {
       activeChallengeId: 'precision-5'
     };
 
+    const course_enrollments = [
+      { course_id: 'curso-tc3-26', user_id: 'demo-student-1', enrolled_at: nowIso },
+      { course_id: 'curso-e1-tn', user_id: 'demo-student-1', enrolled_at: nowIso },
+      { course_id: 'curso-tc3-26', user_id: 'demo-peer-1', enrolled_at: nowIso },
+      { course_id: 'curso-e1-tn', user_id: 'demo-peer-2', enrolled_at: nowIso },
+      { course_id: 'curso-e1-tn', user_id: 'demo-peer-3', enrolled_at: nowIso },
+      { course_id: 'curso-ea1-tm', user_id: 'demo-peer-4', enrolled_at: nowIso },
+      { course_id: 'curso-ea1-tm', user_id: 'demo-peer-5', enrolled_at: nowIso }
+    ];
+
     return {
       courses,
+      course_enrollments,
       users,
       weekly_activity,
       user_progress: {},
@@ -485,15 +540,20 @@ window.DataService = {
 
     if (this.isSupabaseMode()) {
       const sb = this.getClient();
+      const signUpOptions = {
+        data: {
+          full_name: cleanName,
+          invite_code: cleanCode || null
+        }
+      };
+      if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
+        signUpOptions.emailRedirectTo = window.location.origin + window.location.pathname;
+      }
+
       const { data, error } = await sb.auth.signUp({
         email: cleanEmail,
         password,
-        options: {
-          data: {
-            full_name: cleanName,
-            invite_code: cleanCode || null
-          }
-        }
+        options: signUpOptions
       });
       if (error) {
         throw new Error(this._translateAuthError(error.message));
@@ -559,6 +619,14 @@ window.DataService = {
     };
 
     db.users.push(newUser);
+    if (matchedCourse) {
+      if (!Array.isArray(db.course_enrollments)) db.course_enrollments = [];
+      db.course_enrollments.push({
+        course_id: matchedCourse.id,
+        user_id: newUser.id,
+        enrolled_at: nowIso
+      });
+    }
     db.sessionUserId = newUser.id;
     this._saveDemoDb(db);
     return {
@@ -606,13 +674,26 @@ window.DataService = {
     const user = db.users.find((u) => u.id === userId);
     if (!user) throw new Error('Usuario no encontrado.');
 
+    const courseSubjects = [
+      ...(course.default_subjects || []),
+      ...(course.subject_id ? [course.subject_id] : [])
+    ];
     const merged = Array.from(
-      new Set([...(user.enabled_subjects || []), ...(course.default_subjects || [])])
+      new Set([...(user.enabled_subjects || []), ...courseSubjects])
     );
-    user.course_id = course.id;
+    if (!user.course_id) user.course_id = course.id;
     user.enabled_subjects = merged;
     user.approved = true;
     user.updated_at = new Date().toISOString();
+
+    if (!Array.isArray(db.course_enrollments)) db.course_enrollments = [];
+    if (!db.course_enrollments.some((e) => e.course_id === course.id && e.user_id === userId)) {
+      db.course_enrollments.push({
+        course_id: course.id,
+        user_id: userId,
+        enrolled_at: new Date().toISOString()
+      });
+    }
     this._saveDemoDb(db);
 
     return {
@@ -649,6 +730,47 @@ window.DataService = {
     const db = this._getDemoDb();
     const c = db.courses.find((item) => item.id === courseId);
     return c ? this._clone(c) : null;
+  },
+
+  async getMyEnrollments(userId) {
+    if (!userId) return [];
+    if (this.isSupabaseMode()) {
+      const sb = this.getClient();
+      try {
+        const { data, error } = await sb
+          .from('course_enrollments')
+          .select('course_id, courses(*)')
+          .eq('user_id', userId);
+        if (!error && Array.isArray(data)) {
+          return data
+            .map((row) => row.courses)
+            .filter((c) => c && c.active !== false);
+        }
+      } catch (e) {
+        console.warn('Fallback a course_id único:', e);
+      }
+      return [];
+    }
+
+    const db = this._getDemoDb();
+    const enrollments = db.course_enrollments || [];
+    const user = db.users.find((u) => u.id === userId);
+    const enrolledIds = new Set(
+      enrollments.filter((e) => e.user_id === userId).map((e) => e.course_id)
+    );
+    if (user && user.course_id) enrolledIds.add(user.course_id);
+    return this._clone(db.courses.filter((c) => c.active && enrolledIds.has(c.id)));
+  },
+
+  _getCourseMemberIdsDemo(db, courseId) {
+    const ids = new Set();
+    (db.course_enrollments || [])
+      .filter((e) => e.course_id === courseId)
+      .forEach((e) => ids.add(e.user_id));
+    (db.users || [])
+      .filter((u) => u.course_id === courseId)
+      .forEach((u) => ids.add(u.id));
+    return ids;
   },
 
   async getAppSettings() {
@@ -1093,7 +1215,8 @@ window.DataService = {
     const activeCourses = db.courses.filter((c) => c.active);
 
     const rows = activeCourses.map((course) => {
-      const members = db.users.filter((u) => u.course_id === course.id);
+      const memberIds = this._getCourseMemberIdsDemo(db, course.id);
+      const members = db.users.filter((u) => memberIds.has(u.id));
       const memberStats = members.map((m) => {
         const wa = db.weekly_activity.find(
           (w) => w.user_id === m.id && w.week_key === weekKey
@@ -1157,19 +1280,21 @@ window.DataService = {
       courseMap[c.id] = c.name;
     });
 
+    const courseMemberIds = courseId ? this._getCourseMemberIdsDemo(db, courseId) : null;
     const filteredUsers = courseId
-      ? db.users.filter((u) => u.course_id === courseId)
+      ? db.users.filter((u) => courseMemberIds.has(u.id))
       : db.users;
 
     const rows = filteredUsers.map((u) => {
       const wa = db.weekly_activity.find(
         (w) => w.user_id === u.id && w.week_key === weekKey
       );
+      const displayCourseId = courseId || u.course_id;
       return {
         user_id: u.id,
         full_name: u.full_name,
-        course_id: u.course_id,
-        course_name: u.course_id ? courseMap[u.course_id] || 'Curso' : 'Sin curso',
+        course_id: displayCourseId,
+        course_name: displayCourseId ? courseMap[displayCourseId] || 'Comisión' : 'Sin comisión',
         weekly_xp: wa ? wa.xp_earned : 0,
         xp_total: u.xp_total || 0,
         streak_current: u.streak_current || 0,
@@ -1246,11 +1371,27 @@ window.DataService = {
     return this._clone(db.courses);
   },
 
-  async adminCreateCourse({ name, code, description = '', default_subjects = [], weekly_goal_steps = 10, active = true }) {
+  async adminCreateCourse({
+    name,
+    code,
+    description = '',
+    subject_id = null,
+    teacher_id = null,
+    default_subjects = [],
+    weekly_goal_steps = 10,
+    strict_order = true,
+    active = true
+  }) {
     const cleanCode = (code || '').trim().toUpperCase();
     const cleanName = (name || '').trim();
     if (!cleanName || !cleanCode) {
-      throw new Error('El nombre y el código del curso son obligatorios.');
+      throw new Error('El nombre y el código de la comisión son obligatorios.');
+    }
+
+    const subjList = Array.isArray(default_subjects) ? [...default_subjects] : [];
+    const primarySubject = subject_id || subjList[0] || null;
+    if (primarySubject && !subjList.includes(primarySubject)) {
+      subjList.unshift(primarySubject);
     }
 
     if (this.isSupabaseMode()) {
@@ -1261,8 +1402,11 @@ window.DataService = {
           name: cleanName,
           code: cleanCode,
           description: (description || '').trim(),
-          default_subjects: Array.isArray(default_subjects) ? default_subjects : [],
+          subject_id: primarySubject,
+          teacher_id: teacher_id || null,
+          default_subjects: subjList,
           weekly_goal_steps: parseInt(weekly_goal_steps, 10) || 10,
+          strict_order: strict_order !== false,
           active: !!active
         })
         .select('*')
@@ -1273,15 +1417,18 @@ window.DataService = {
 
     const db = this._getDemoDb();
     if (db.courses.some((c) => c.code.trim().toUpperCase() === cleanCode)) {
-      throw new Error(`Ya existe un curso con el código "${cleanCode}".`);
+      throw new Error(`Ya existe una comisión con el código "${cleanCode}".`);
     }
     const newCourse = {
       id: `curso-${Date.now()}`,
       name: cleanName,
       code: cleanCode,
       description: (description || '').trim(),
-      default_subjects: Array.isArray(default_subjects) ? [...default_subjects] : [],
+      subject_id: primarySubject,
+      teacher_id: teacher_id || null,
+      default_subjects: subjList,
       weekly_goal_steps: parseInt(weekly_goal_steps, 10) || 10,
+      strict_order: strict_order !== false,
       active: !!active,
       created_at: new Date().toISOString()
     };
@@ -1308,7 +1455,7 @@ window.DataService = {
 
     const db = this._getDemoDb();
     const idx = db.courses.findIndex((c) => c.id === courseId);
-    if (idx === -1) throw new Error('Curso no encontrado.');
+    if (idx === -1) throw new Error('Comisión no encontrada.');
     db.courses[idx] = { ...db.courses[idx], ...safePatch };
     this._saveDemoDb(db);
     return this._clone(db.courses[idx]);
@@ -1324,6 +1471,7 @@ window.DataService = {
 
     const db = this._getDemoDb();
     db.courses = db.courses.filter((c) => c.id !== courseId);
+    db.course_enrollments = (db.course_enrollments || []).filter((e) => e.course_id !== courseId);
     db.users.forEach((u) => {
       if (u.course_id === courseId) u.course_id = null;
     });
@@ -1334,11 +1482,19 @@ window.DataService = {
   async adminSyncCourseSubjectsToMembers(courseId, replace = false) {
     const courses = await this.adminListCourses();
     const course = courses.find((c) => c.id === courseId);
-    if (!course) throw new Error('Curso no encontrado.');
+    if (!course) throw new Error('Comisión no encontrada.');
 
     const users = await this.adminListUsers();
-    const members = users.filter((u) => u.course_id === courseId);
-    const defaultSubjects = course.default_subjects || [];
+    let memberIds = new Set(users.filter((u) => u.course_id === courseId).map((u) => u.id));
+    try {
+      const enrolled = await this.teacherListCourseStudents(courseId);
+      enrolled.forEach((m) => memberIds.add(m.user_id));
+    } catch (e) {}
+
+    const members = users.filter((u) => memberIds.has(u.id));
+    const defaultSubjects = Array.from(
+      new Set([...(course.default_subjects || []), ...(course.subject_id ? [course.subject_id] : [])])
+    );
 
     for (const member of members) {
       const nextSubjects = replace
@@ -1350,6 +1506,191 @@ window.DataService = {
       });
     }
     return members.length;
+  },
+
+  // ========================================================================
+  // PANEL DOCENTE (COMISIONES DE SUS MATERIAS ASIGNADAS)
+  // ========================================================================
+
+  async teacherListManagedCourses(profile) {
+    const allCourses = await this.adminListCourses();
+    if (!profile) return [];
+    if (profile.role === 'admin') return allCourses;
+    if (profile.role !== 'teacher') return [];
+
+    const allowed = new Set(profile.enabled_subjects || []);
+    return allCourses.filter((c) => {
+      if (c.teacher_id === profile.id) return true;
+      if (c.subject_id && allowed.has(c.subject_id)) return true;
+      return Array.isArray(c.default_subjects) && c.default_subjects.some((s) => allowed.has(s));
+    });
+  },
+
+  _assertTeacherSubjectPermission(profile, subjectId, defaultSubjects = []) {
+    if (!profile) throw new Error('Sesión inválida.');
+    if (profile.role === 'admin') return;
+    if (profile.role !== 'teacher') throw new Error('No tenés permisos para administrar comisiones.');
+    const allowed = new Set(profile.enabled_subjects || []);
+    if (!subjectId || !allowed.has(subjectId)) {
+      throw new Error('Solo podés crear o editar comisiones de las materias que tenés asignadas.');
+    }
+    const invalid = (defaultSubjects || []).find((s) => !allowed.has(s));
+    if (invalid) {
+      throw new Error(`No tenés permiso asignado sobre la materia "${invalid}".`);
+    }
+  },
+
+  async teacherCreateCourse(profile, payload) {
+    this._assertTeacherSubjectPermission(profile, payload.subject_id, payload.default_subjects);
+    return await this.adminCreateCourse({
+      ...payload,
+      teacher_id: profile.role === 'teacher' ? profile.id : (payload.teacher_id || null)
+    });
+  },
+
+  async teacherUpdateCourse(profile, courseId, patch) {
+    const managed = await this.teacherListManagedCourses(profile);
+    const existing = managed.find((c) => c.id === courseId);
+    if (!existing) throw new Error('No tenés permisos para modificar esta comisión.');
+    if (patch.subject_id || patch.default_subjects) {
+      this._assertTeacherSubjectPermission(
+        profile,
+        patch.subject_id || existing.subject_id,
+        patch.default_subjects || existing.default_subjects
+      );
+    }
+    return await this.adminUpdateCourse(courseId, patch);
+  },
+
+  async teacherDeleteCourse(profile, courseId) {
+    const managed = await this.teacherListManagedCourses(profile);
+    if (!managed.some((c) => c.id === courseId)) {
+      throw new Error('No tenés permisos para eliminar esta comisión.');
+    }
+    return await this.adminDeleteCourse(courseId);
+  },
+
+  async teacherListCourseStudents(courseId) {
+    if (!courseId) return [];
+    if (this.isSupabaseMode()) {
+      const sb = this.getClient();
+      const { data, error } = await sb.rpc('teacher_list_course_students', {
+        target_course_id: courseId
+      });
+      if (error) throw new Error(error.message || 'No se pudieron cargar los alumnos de la comisión.');
+      return data || [];
+    }
+
+    const db = this._getDemoDb();
+    const memberIds = this._getCourseMemberIdsDemo(db, courseId);
+    return db.users
+      .filter((u) => memberIds.has(u.id))
+      .map((u) => ({
+        user_id: u.id,
+        full_name: u.full_name,
+        email: u.email,
+        role: u.role,
+        xp_total: u.xp_total || 0,
+        streak_current: u.streak_current || 0,
+        streak_freezes: u.streak_freezes || 0,
+        enrolled_at: u.created_at
+      }))
+      .sort((a, b) => (b.xp_total || 0) - (a.xp_total || 0));
+  },
+
+  async teacherEnrollStudentByEmail(courseId, studentEmail) {
+    const cleanEmail = (studentEmail || '').trim().toLowerCase();
+    if (!cleanEmail) throw new Error('Ingresá el correo electrónico del estudiante.');
+
+    if (this.isSupabaseMode()) {
+      const sb = this.getClient();
+      const { data, error } = await sb.rpc('teacher_enroll_student_by_email', {
+        target_course_id: courseId,
+        student_email: cleanEmail
+      });
+      if (error) throw new Error(error.message || 'No se pudo inscribir al alumno.');
+      return data;
+    }
+
+    const db = this._getDemoDb();
+    const course = db.courses.find((c) => c.id === courseId);
+    if (!course) throw new Error('Comisión no encontrada.');
+    const user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (!user) throw new Error('No existe un usuario registrado con ese correo electrónico.');
+
+    if (!Array.isArray(db.course_enrollments)) db.course_enrollments = [];
+    if (!db.course_enrollments.some((e) => e.course_id === courseId && e.user_id === user.id)) {
+      db.course_enrollments.push({
+        course_id: courseId,
+        user_id: user.id,
+        enrolled_at: new Date().toISOString()
+      });
+    }
+
+    const courseSubjects = [
+      ...(course.default_subjects || []),
+      ...(course.subject_id ? [course.subject_id] : [])
+    ];
+    user.enabled_subjects = Array.from(new Set([...(user.enabled_subjects || []), ...courseSubjects]));
+    if (!user.course_id) user.course_id = courseId;
+    user.approved = true;
+    user.updated_at = new Date().toISOString();
+    this._saveDemoDb(db);
+    return {
+      user_id: user.id,
+      full_name: user.full_name,
+      email: user.email,
+      role: user.role,
+      xp_total: user.xp_total,
+      streak_current: user.streak_current
+    };
+  },
+
+  async teacherRemoveStudentFromCourse(courseId, userId) {
+    if (this.isSupabaseMode()) {
+      const sb = this.getClient();
+      const { data, error } = await sb.rpc('teacher_remove_student_from_course', {
+        target_course_id: courseId,
+        target_user_id: userId
+      });
+      if (error) throw new Error(error.message || 'No se pudo quitar al alumno de la comisión.');
+      return !!data;
+    }
+
+    const db = this._getDemoDb();
+    const course = db.courses.find((c) => c.id === courseId);
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return false;
+
+    db.course_enrollments = (db.course_enrollments || []).filter(
+      (e) => !(e.course_id === courseId && e.user_id === userId)
+    );
+    const remainingIds = db.course_enrollments
+      .filter((e) => e.user_id === userId)
+      .map((e) => e.course_id);
+    if (user.course_id === courseId) {
+      user.course_id = remainingIds[0] || null;
+    }
+
+    if (user.role === 'student' && course) {
+      const removedCourseSubjs = new Set([
+        ...(course.default_subjects || []),
+        ...(course.subject_id ? [course.subject_id] : [])
+      ]);
+      const stillCovered = new Set();
+      db.courses
+        .filter((c) => remainingIds.includes(c.id))
+        .forEach((c) => {
+          (c.default_subjects || []).forEach((s) => stillCovered.add(s));
+          if (c.subject_id) stillCovered.add(c.subject_id);
+        });
+      user.enabled_subjects = (user.enabled_subjects || []).filter(
+        (s) => !removedCourseSubjs.has(s) || stillCovered.has(s)
+      );
+    }
+
+    this._saveDemoDb(db);
+    return true;
   },
 
   async adminUpdateSettings(newSettings) {

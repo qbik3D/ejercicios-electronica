@@ -121,6 +121,12 @@ window.PwaManager = {
       btnHeader.classList.add('inline-flex');
     }
 
+    const btnSidebar = document.getElementById('btn-install-pwa-sidebar');
+    if (btnSidebar) {
+      btnSidebar.classList.remove('hidden');
+      btnSidebar.classList.add('flex');
+    }
+
     const banner = document.getElementById('pwa-install-banner');
     if (banner) {
       const dismissedUntil = parseInt(localStorage.getItem('qbik_pwa_banner_dismissed_until') || '0', 10);
@@ -136,6 +142,13 @@ window.PwaManager = {
       btnHeader.classList.add('hidden');
       btnHeader.classList.remove('inline-flex');
     }
+
+    const btnSidebar = document.getElementById('btn-install-pwa-sidebar');
+    if (btnSidebar) {
+      btnSidebar.classList.add('hidden');
+      btnSidebar.classList.remove('flex');
+    }
+
     const banner = document.getElementById('pwa-install-banner');
     if (banner) banner.classList.add('hidden');
   },

@@ -1799,9 +1799,6 @@ donde $g = 1/R_g$ es la conductancia de giración y $R_g$ la resistencia de gira
 </div>
 `
         }
-
-          `
-        }
       ]
     },
 

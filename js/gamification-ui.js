@@ -1,5 +1,6 @@
 /**
- * INTERFAZ DE GAMIFICACIÓN, RACHAS, RESCATE, TIENDA Y SCOREBOARDS - QBIK
+ * INTERFAZ DE CONSTANCIA, METAS SEMANALES Y COMISIONES - QBIK CÁTEDRA UNLaM v4.1
+ * Estética sobria institucional (sin sobrecarga visual de emojis).
  */
 
 window.GamificationUI = {
@@ -9,25 +10,55 @@ window.GamificationUI = {
   _individualBoardCache: null,
   _eventsCache: null,
 
-  showToast({ icon = '⚡', title = '', subtitle = '', tone = 'emerald', duration = 4500 }) {
+  _icon(name, cls = 'w-4 h-4') {
+    return window.Icons && typeof window.Icons.svg === 'function'
+      ? window.Icons.svg(name, cls)
+      : '';
+  },
+
+  _mapEmojiOrNameToIcon(iconName, icon) {
+    if (iconName) return iconName;
+    const raw = String(icon || '');
+    if (raw.includes('🔒')) return 'lock';
+    if (raw.includes('🛡')) return 'shield';
+    if (raw.includes('🆘') || raw.includes('⌛') || raw.includes('⚠')) return 'alert';
+    if (raw.includes('🎓')) return 'graduationCap';
+    if (raw.includes('🔥')) return 'flame';
+    if (raw.includes('🏆') || raw.includes('🎖') || raw.includes('👑')) return 'award';
+    if (raw.includes('📖')) return 'book';
+    return 'check';
+  },
+
+  showToast({ iconName = '', icon = '', title = '', subtitle = '', tone = 'emerald', duration = 4500 }) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
     const toneClasses = {
       emerald: 'bg-white dark:bg-slate-900 border-emerald-500/40 text-slate-900 dark:text-white',
       amber: 'bg-white dark:bg-slate-900 border-amber-500/50 text-slate-900 dark:text-white',
-      blue: 'bg-white dark:bg-slate-900 border-blue-500/40 text-slate-900 dark:text-white',
+      blue: 'bg-white dark:bg-slate-900 border-sky-500/40 text-slate-900 dark:text-white',
       rose: 'bg-white dark:bg-slate-900 border-rose-500/40 text-slate-900 dark:text-white',
-      purple: 'bg-white dark:bg-slate-900 border-purple-500/40 text-slate-900 dark:text-white'
+      purple: 'bg-white dark:bg-slate-900 border-indigo-500/40 text-slate-900 dark:text-white'
     };
 
+    const iconToneClasses = {
+      emerald: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10',
+      amber: 'text-amber-600 dark:text-amber-400 bg-amber-500/10',
+      blue: 'text-sky-600 dark:text-sky-400 bg-sky-500/10',
+      rose: 'text-rose-600 dark:text-rose-400 bg-rose-500/10',
+      purple: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10'
+    };
+
+    const resolvedIcon = this._mapEmojiOrNameToIcon(iconName, icon);
     const toast = document.createElement('div');
-    toast.className = `pointer-events-auto border-l-4 border rounded-xl p-3 shadow-xl animate-toast-in flex items-start gap-2.5 ${toneClasses[tone] || toneClasses.emerald}`;
+    toast.className = `pointer-events-auto border-l-4 border rounded-xl p-3 shadow-lg animate-toast-in flex items-start gap-2.5 ${toneClasses[tone] || toneClasses.emerald}`;
     const esc = window.escapeHtml;
     toast.innerHTML = `
-      <span class="text-lg shrink-0 leading-none mt-0.5">${icon}</span>
+      <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center ${iconToneClasses[tone] || iconToneClasses.emerald}">
+        ${this._icon(resolvedIcon, 'w-4 h-4')}
+      </span>
       <div class="min-w-0 flex-1">
-        <div class="text-xs font-bold leading-snug">${esc(title)}</div>
+        <div class="text-xs font-semibold leading-snug">${esc(title)}</div>
         ${subtitle ? `<div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">${esc(subtitle)}</div>` : ''}
       </div>
     `;
@@ -53,200 +84,205 @@ window.GamificationUI = {
       if (rescueActive) {
         const req = (window.GamificationEngine.currentSettings && window.GamificationEngine.currentSettings.rescueStepsRequired) || 3;
         pill.innerHTML = `
-          <span class="animate-pulse">🆘</span>
-          <span class="text-rose-600 dark:text-rose-400 font-bold">${profile.rescue_progress || 0}/${req}</span>
-          <span class="text-slate-300 dark:text-slate-700">·</span>
-          <span class="text-amber-600 dark:text-amber-400 font-bold">⚡${profile.voltios || 0}</span>
+          <span class="text-rose-600 dark:text-rose-400 flex items-center gap-1 font-mono font-semibold">
+            ${this._icon('alert', 'w-3.5 h-3.5')}
+            <span>${profile.rescue_progress || 0}/${req}</span>
+          </span>
         `;
       } else {
         pill.innerHTML = `
-          <span class="${(profile.streak_current || 0) > 0 ? 'animate-pulse-flame' : ''}">🔥</span>
-          <span class="font-bold">${profile.streak_current || 0}</span>
-          <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">·</span>
-          <span class="hidden sm:inline text-amber-600 dark:text-amber-400 font-bold">⚡${profile.voltios || 0}</span>
-          ${(profile.streak_freezes || 0) > 0 ? `<span class="hidden md:inline text-cyan-600 dark:text-cyan-400">🛡️${profile.streak_freezes}</span>` : ''}
+          <span class="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-mono font-semibold">
+            ${this._icon('flame', 'w-3.5 h-3.5')}
+            <span>${profile.streak_current || 0}s</span>
+          </span>
+          <span class="text-slate-300 dark:text-slate-700">·</span>
+          <span class="font-mono text-slate-700 dark:text-slate-300">${profile.xp_total || 0} XP</span>
         `;
       }
     }
 
+    this.renderSidebarConstancyBox();
     this.renderPortalHud();
     this.renderRescueBannerEnEjercicio();
   },
 
-  renderPortalHud() {
-    const container = document.getElementById('gamification-hud-portal');
-    if (!container) return;
+  renderSidebarConstancyBox() {
+    const box = document.getElementById('sidebar-constancy-box');
+    if (!box) return;
 
     const profile = window.AuthUI && window.AuthUI.currentProfile;
     const course = window.AuthUI && window.AuthUI.currentCourse;
     if (!profile || !window.GamificationEngine) {
-      container.innerHTML = '';
+      box.innerHTML = '';
       return;
     }
 
     const G = window.GamificationEngine;
     const settings = G.currentSettings || {};
-    const activity = G.currentWeeklyActivity || { steps_completed: 0, perfect_steps: 0, exercises_completed: 0, xp_earned: 0 };
+    const activity = G.currentWeeklyActivity || { steps_completed: 0 };
+    const weeklyGoal = G.getWeeklyGoalForContext(profile, course, settings);
+    const done = activity.steps_completed || 0;
+    const pct = Math.min(100, Math.round((done / Math.max(1, weeklyGoal)) * 100));
+
+    box.innerHTML = `
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-200">
+            <span class="text-amber-500">${this._icon('flame', 'w-3.5 h-3.5')}</span>
+            <span>${profile.streak_current || 0} sem</span>
+          </span>
+          <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">${done}/${weeklyGoal} pasos</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-sky-500'} transition-all" style="width:${pct}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span>Meta semanal</span>
+          <span class="font-mono">${profile.voltios || 0} V</span>
+        </div>
+      </div>
+    `;
+  },
+
+  renderPortalHud() {
+    const strip = document.getElementById('home-constancy-strip');
+    if (!strip) return;
+
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    const course = window.AuthUI && window.AuthUI.currentCourse;
+    if (!profile || !window.GamificationEngine) {
+      strip.innerHTML = '';
+      return;
+    }
+
+    const G = window.GamificationEngine;
+    const settings = G.currentSettings || {};
+    const activity = G.currentWeeklyActivity || { steps_completed: 0 };
     const rank = G.getRankInfo(profile.xp_total || 0);
     const weeklyGoal = G.getWeeklyGoalForContext(profile, course, settings);
-    const weeklyPct = Math.min(100, Math.round(((activity.steps_completed || 0) / weeklyGoal) * 100));
+    const done = activity.steps_completed || 0;
+    const weeklyPct = Math.min(100, Math.round((done / Math.max(1, weeklyGoal)) * 100));
     const timeRem = G.getTimeRemainingInWeek();
+    const timeLabel = timeRem.days > 0 ? `${timeRem.days}d ${timeRem.hours}h` : `${timeRem.hours}h`;
     const challenge = G.getActiveChallenge(settings);
     const chProg = Math.min(challenge.target, activity[challenge.metric] || 0);
-    const rescueActive =
-      profile.rescue_deadline && new Date(profile.rescue_deadline).getTime() > Date.now();
-    const rescueCountdown = rescueActive ? G.getRescueCountdown(profile.rescue_deadline) : null;
-    const rescueReq = settings.rescueStepsRequired || 3;
 
-    container.innerHTML = `
-      <div class="space-y-3">
-        ${rescueActive ? `
-          <div class="p-4 rounded-2xl bg-gradient-to-r from-rose-500/15 via-amber-500/10 to-orange-500/15 border border-rose-500/40 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex items-start gap-3">
-              <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-xl shrink-0">🆘</div>
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-300">
-                    Misión de Rescate de Racha (${profile.streak_broken_from || 1} semanas)
-                  </span>
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-rose-500/20 text-rose-700 dark:text-rose-200">
-                    ⏳ Quedan ${rescueCountdown.label}
-                  </span>
-                </div>
-                <p class="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
-                  Resolvé <strong>${rescueReq} pasos consecutivos sin errores ni pistas</strong> antes de que termine el reloj. Progreso actual: <strong class="font-mono">${profile.rescue_progress || 0}/${rescueReq}</strong>.
-                </p>
+    strip.innerHTML = `
+      <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              ${this._icon('flame', 'w-4 h-4')}
+            </span>
+            <div>
+              <div class="text-xs font-semibold text-slate-900 dark:text-white">
+                Racha de ${profile.streak_current || 0} ${(profile.streak_current || 0) === 1 ? 'semana' : 'semanas'}
               </div>
-            </div>
-            <button
-              onclick="GamificationUI.abrirVistaGamificacion('resumen')"
-              class="self-start md:self-auto px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono font-semibold shrink-0 transition-colors"
-            >
-              Ver detalles / Prórroga
-            </button>
-          </div>
-        ` : ''}
-
-        <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <!-- Rango y XP -->
-            <div class="md:col-span-4 space-y-1.5">
-              <div class="flex items-center justify-between text-xs font-mono">
-                <span class="font-semibold ${rank.current.color} flex items-center gap-1.5">
-                  <span>${rank.current.icono}</span>
-                  <span>${rank.current.nombre}</span>
-                </span>
-                <span class="text-slate-700 dark:text-slate-200 font-bold">${profile.xp_total || 0} XP</span>
-              </div>
-              <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-300" style="width: ${rank.percent}%"></div>
-              </div>
-              <div class="flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                <span>${rank.next ? `Faltan ${rank.xpToNext} XP para ${rank.next.nombre}` : '¡Rango máximo alcanzado!'}</span>
-                <span class="text-amber-600 dark:text-amber-400 font-semibold">⚡ ${profile.voltios || 0} Voltios</span>
-              </div>
-            </div>
-
-            <!-- Racha Semanal -->
-            <div class="md:col-span-4 space-y-1.5 md:border-l md:border-slate-200 dark:md:border-slate-800 md:pl-4">
-              <div class="flex items-center justify-between text-xs font-mono">
-                <span class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>🔥</span>
-                  <span>Racha: ${profile.streak_current || 0} sem.</span>
-                </span>
-                <span class="text-slate-600 dark:text-slate-300">
-                  ${activity.steps_completed || 0}/${weeklyGoal} pasos ${activity.goal_met ? '✓' : ''}
-                </span>
-              </div>
-              <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full rounded-full transition-all duration-300 ${
-                  activity.goal_met
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                    : 'bg-gradient-to-r from-amber-500 to-orange-500'
-                }" style="width: ${weeklyPct}%"></div>
-              </div>
-              <div class="flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                <span>🛡️ ${profile.streak_freezes || 0} escudo(s)</span>
-                <span>Cierra en ${timeRem.days}d ${timeRem.hours}h</span>
-              </div>
-            </div>
-
-            <!-- Desafío Semanal + Accesos rápidos -->
-            <div class="md:col-span-4 flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center md:items-stretch lg:items-center justify-between gap-2.5 md:border-l md:border-slate-200 dark:md:border-slate-800 md:pl-4">
-              <div class="min-w-0">
-                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <span>${challenge.icono}</span>
-                  <span class="truncate">${challenge.titulo}</span>
-                </div>
-                <div class="text-xs font-mono font-bold text-slate-900 dark:text-white mt-0.5">
-                  ${chProg}/${challenge.target} ${activity.challenge_completed ? '· ¡Completado! ✓' : `(+${challenge.rewardXp} XP)`}
-                </div>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  onclick="GamificationUI.abrirVistaGamificacion('cursos')"
-                  class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-mono font-semibold transition-colors"
-                >
-                  🏆 Copa
-                </button>
-                <button
-                  onclick="GamificationUI.abrirVistaGamificacion('resumen')"
-                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-mono font-semibold transition-colors"
-                >
-                  Desafíos →
-                </button>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                Meta: <span class="font-mono">${done}/${weeklyGoal}</span> pasos · restan ${timeLabel}
               </div>
             </div>
           </div>
+
+          <div class="hidden md:block h-7 w-px bg-slate-200 dark:bg-slate-800"></div>
+
+          <div class="text-xs text-slate-600 dark:text-slate-400">
+            <span class="font-medium text-slate-800 dark:text-slate-200">${window.escapeHtml(rank.current.nombre)}</span>
+            <span class="mx-1.5 text-slate-300 dark:text-slate-700">·</span>
+            <span>Desafío: ${window.escapeHtml(challenge.titulo)} (<span class="font-mono">${chProg}/${challenge.target}</span>)</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="w-28 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full ${weeklyPct >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}" style="width:${weeklyPct}%"></div>
+          </div>
+          <button
+            type="button"
+            onclick="GamificationUI.abrirVistaGamificacion('resumen')"
+            class="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+          >
+            <span>Ver constancia</span>
+            ${this._icon('arrowRight', 'w-3.5 h-3.5')}
+          </button>
         </div>
       </div>
     `;
   },
 
   renderRescueBannerEnEjercicio() {
-    const el = document.getElementById('rescue-banner-ejercicio');
-    if (!el) return;
     const profile = window.AuthUI && window.AuthUI.currentProfile;
+    const homeBanner = document.getElementById('rescue-alert-home');
+    const exBanner = document.getElementById('gamification-rescue-exercise-banner');
+    if (!profile || !window.GamificationEngine) return;
+
+    const rescueActive =
+      profile.rescue_deadline && new Date(profile.rescue_deadline).getTime() > Date.now();
     const G = window.GamificationEngine;
-    if (!profile || !G || !profile.rescue_deadline) {
-      el.classList.add('hidden');
-      el.innerHTML = '';
+    const req = (G.currentSettings && G.currentSettings.rescueStepsRequired) || 3;
+
+    if (!rescueActive) {
+      if (homeBanner) {
+        homeBanner.classList.add('hidden');
+        homeBanner.innerHTML = '';
+      }
+      if (exBanner) {
+        exBanner.classList.add('hidden');
+        exBanner.innerHTML = '';
+      }
       return;
     }
 
     const countdown = G.getRescueCountdown(profile.rescue_deadline);
-    if (!countdown || countdown.expired) {
-      el.classList.add('hidden');
-      el.innerHTML = '';
-      return;
-    }
-
-    const req = (G.currentSettings && G.currentSettings.rescueStepsRequired) || 3;
-    const prog = profile.rescue_progress || 0;
-
-    el.classList.remove('hidden');
-    el.innerHTML = `
-      <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2 text-rose-800 dark:text-rose-200">
-          <span>🆘</span>
-          <span>
-            <strong>Rescate de Racha activo:</strong> ${prog}/${req} pasos consecutivos sin errores ni pistas
+    const html = `
+      <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-start gap-2.5">
+          <span class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            ${this._icon('alert', 'w-4 h-4')}
           </span>
+          <div>
+            <div class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+              Ventana de recuperación de racha (${profile.streak_broken_from || 0} sem)
+            </div>
+            <p class="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5">
+              Resolvé <span class="font-mono font-semibold">${profile.rescue_progress || 0}/${req}</span> pasos sin errores antes de que venzan las <span class="font-mono font-semibold">${countdown.label}</span>.
+            </p>
+          </div>
         </div>
-        <div class="flex items-center gap-2 font-mono text-rose-700 dark:text-rose-300">
-          <span>⏳ ${countdown.label}</span>
-          <button onclick="GamificationUI.abrirVistaGamificacion('resumen')" class="underline hover:no-underline">Detalles</button>
-        </div>
+        <button
+          type="button"
+          onclick="GamificationUI.abrirVistaGamificacion('resumen')"
+          class="q-btn q-btn-secondary text-xs py-1.5 px-3"
+        >
+          Ver detalle
+        </button>
       </div>
     `;
+
+    if (homeBanner) {
+      homeBanner.classList.remove('hidden');
+      homeBanner.innerHTML = html;
+    }
+    if (exBanner) {
+      exBanner.classList.remove('hidden');
+      exBanner.innerHTML = html;
+    }
   },
 
   async abrirVistaGamificacion(tab = 'resumen') {
     const profile = window.AuthUI && window.AuthUI.currentProfile;
-    if (!profile) return;
+    if (!profile) {
+      if (window.AuthUI) window.AuthUI.renderAuthView();
+      return;
+    }
 
     this.activeTab = tab;
+    if (window.AppState) window.AppState.vistaActual = 'gamificacion';
+
     window.AuthUI.ocultarTodasLasVistas();
+    window.AuthUI.setFocusMode(false);
+    window.AuthUI.renderNavigation('constancy');
+
     const vista = document.getElementById('vista-gamificacion');
     if (vista) vista.classList.remove('hidden');
 
@@ -254,52 +290,26 @@ window.GamificationUI = {
       window.location.hash = 'gamificacion';
     }
 
-    // Header: mostrar botón Volver a Materias, ocultar barra de materia específica
-    const btnVolver = document.getElementById('header-btn-volver-materias');
-    const infoMateria = document.getElementById('header-info-materia');
-    const statsContainer = document.getElementById('header-stats-container');
-    const btnReiniciar = document.getElementById('btn-reiniciar-progreso');
-    const btnRepasoTeoria = document.getElementById('btn-repaso-teoria');
-    const tagline = document.getElementById('header-portal-tagline');
+    this.renderVistaGamificacion();
+    const weekKey = window.GamificationEngine ? window.GamificationEngine.getISOWeekKey() : undefined;
+    try {
+      const [courseBoard, indBoard, events] = await Promise.all([
+        window.DataService.getCourseScoreboard(weekKey),
+        window.DataService.getIndividualScoreboard(
+          weekKey,
+          this.rankingScope === 'course' && profile.course_id ? profile.course_id : null
+        ),
+        window.DataService.getRecentEvents(profile.id, 12)
+      ]);
+      this._courseBoardCache = courseBoard;
+      this._individualBoardCache = indBoard;
+      this._eventsCache = events;
+    } catch (e) {
+      console.warn('Error cargando tableros:', e);
+    }
 
-    if (btnVolver) {
-      btnVolver.classList.remove('hidden');
-      btnVolver.classList.add('flex');
-    }
-    if (infoMateria) {
-      infoMateria.classList.add('hidden');
-      infoMateria.classList.remove('flex');
-    }
-    if (statsContainer) statsContainer.className = 'hidden';
-    if (btnReiniciar) btnReiniciar.className = 'hidden';
-    if (btnRepasoTeoria) {
-      btnRepasoTeoria.classList.add('hidden');
-      btnRepasoTeoria.classList.remove('flex');
-    }
-    if (tagline) tagline.classList.add('hidden');
-
-    await this.cargarDatosScoreboards();
     this.renderVistaGamificacion();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  },
-
-  async cargarDatosScoreboards() {
-    const profile = window.AuthUI && window.AuthUI.currentProfile;
-    const G = window.GamificationEngine;
-    if (!profile || !G) return;
-
-    const currentWeek = G.getISOWeekKey();
-    const filterCourse = this.rankingScope === 'course' ? (profile.course_id || null) : null;
-
-    const [courseBoard, individualBoard, events] = await Promise.all([
-      window.DataService.getCourseScoreboard(currentWeek),
-      window.DataService.getIndividualScoreboard(currentWeek, filterCourse),
-      window.DataService.getRecentEvents(profile.id, 12)
-    ]);
-
-    this._courseBoardCache = courseBoard || [];
-    this._individualBoardCache = individualBoard || [];
-    this._eventsCache = events || [];
   },
 
   cambiarTab(tab) {
@@ -308,455 +318,328 @@ window.GamificationUI = {
   },
 
   async cambiarScopeRanking(scope) {
-    this.rankingScope = scope;
-    await this.cargarDatosScoreboards();
+    this.rankingScope = scope === 'global' ? 'global' : 'course';
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    const weekKey = window.GamificationEngine ? window.GamificationEngine.getISOWeekKey() : undefined;
+    this._individualBoardCache = await window.DataService.getIndividualScoreboard(
+      weekKey,
+      this.rankingScope === 'course' && profile && profile.course_id ? profile.course_id : null
+    );
     this.renderVistaGamificacion();
   },
 
-  async comprarItem(itemId) {
+  async comprarEscudo() {
     const profile = window.AuthUI && window.AuthUI.currentProfile;
-    if (!profile) return;
+    if (!profile || !window.GamificationEngine) return;
     try {
-      const updated = await window.GamificationEngine.comprarItemTienda(profile, itemId);
+      const updated = await window.GamificationEngine.comprarItemTienda(profile, 'streak_freeze');
       window.AuthUI.currentProfile = updated;
       this.actualizarHUD();
-      await this.cargarDatosScoreboards();
-      this.renderVistaGamificacion();
       this.showToast({
-        icon: '🛒',
-        title: 'Compra realizada',
-        subtitle: 'Tu inventario y potenciadores fueron actualizados.',
-        tone: 'emerald'
+        iconName: 'shield',
+        title: 'Escudo de constancia adquirido',
+        subtitle: `Tenés ${updated.streak_freezes} escudo(s) disponibles para cubrir una semana inactiva.`,
+        tone: 'blue'
       });
-    } catch (err) {
+      this._eventsCache = await window.DataService.getRecentEvents(updated.id, 12);
+      this.renderVistaGamificacion();
+    } catch (e) {
       this.showToast({
-        icon: '⚠️',
-        title: 'No se pudo completar la compra',
-        subtitle: err.message || 'Verifica tus Voltios.',
-        tone: 'amber'
+        iconName: 'alert',
+        title: 'No se pudo completar el canje',
+        subtitle: e.message || 'Voltios insuficientes o límite alcanzado.',
+        tone: 'rose'
       });
     }
   },
 
-  async probarSimulacionRacha(withShield) {
+  async probarSimulacionSemanaPerdida() {
     const profile = window.AuthUI && window.AuthUI.currentProfile;
-    if (!profile) return;
-    try {
-      const outcome = await window.GamificationEngine.simularSemanaPerdidaDemo(profile, { withShield });
-      window.AuthUI.currentProfile = outcome.profile;
-      this.actualizarHUD();
-      await this.cargarDatosScoreboards();
-      this.renderVistaGamificacion();
-
-      if (outcome.notice === 'freeze_used') {
-        this.showToast({
-          icon: '🛡️',
-          title: 'Simulación: ¡Auto-Freeze activado!',
-          subtitle: `Se consumió 1 Escudo automáticamente y conservaste tu racha de ${outcome.noticeData.streak} semanas.`,
-          tone: 'blue',
-          duration: 6000
-        });
-      } else if (outcome.notice === 'rescue_started') {
-        this.showToast({
-          icon: '🆘',
-          title: 'Simulación: ¡Misión de Rescate iniciada!',
-          subtitle: `Tenés ${outcome.noticeData.hours}h para resolver ${outcome.noticeData.requiredSteps} pasos sin errores ni pistas y recuperar tu racha.`,
-          tone: 'amber',
-          duration: 7000
-        });
-      }
-    } catch (err) {
-      this.showToast({ icon: '⚠️', title: 'Error', subtitle: err.message, tone: 'rose' });
-    }
+    const course = window.AuthUI && window.AuthUI.currentCourse;
+    if (!profile || !window.GamificationEngine) return;
+    const res = await window.GamificationEngine.simularSemanaPerdidaDemo(profile, course);
+    window.AuthUI.currentProfile = res.profile;
+    this.actualizarHUD();
+    this._eventsCache = await window.DataService.getRecentEvents(res.profile.id, 12);
+    this.renderVistaGamificacion();
+    this.showToast({
+      iconName: 'alert',
+      title: res.notice === 'freeze_used' ? 'Escudo activado en simulación' : 'Ventana de recuperación iniciada',
+      subtitle: 'Podés verificar el comportamiento de la racha semanal en el resumen.',
+      tone: res.notice === 'freeze_used' ? 'blue' : 'amber'
+    });
   },
 
   renderVistaGamificacion() {
     const container = document.getElementById('vista-gamificacion');
     const profile = window.AuthUI && window.AuthUI.currentProfile;
     const course = window.AuthUI && window.AuthUI.currentCourse;
-    const G = window.GamificationEngine;
-    if (!container || !profile || !G) return;
+    if (!container || !profile || !window.GamificationEngine) return;
 
+    const G = window.GamificationEngine;
+    const esc = window.escapeHtml;
     const settings = G.currentSettings || {};
     const activity = G.currentWeeklyActivity || { steps_completed: 0, perfect_steps: 0, exercises_completed: 0, xp_earned: 0 };
     const rank = G.getRankInfo(profile.xp_total || 0);
     const weeklyGoal = G.getWeeklyGoalForContext(profile, course, settings);
-    const weeklyPct = Math.min(100, Math.round(((activity.steps_completed || 0) / weeklyGoal) * 100));
-    const challenge = G.getActiveChallenge(settings);
-    const challengeProgress = Math.min(challenge.target, activity[challenge.metric] || 0);
-    const challengePct = Math.min(100, Math.round((challengeProgress / challenge.target) * 100));
-    const esc = window.escapeHtml;
-    const isDemo = window.DataService.getMode() === 'demo';
-    const rescueActive =
-      profile.rescue_deadline && new Date(profile.rescue_deadline).getTime() > Date.now();
-    const rescueCountdown = rescueActive ? G.getRescueCountdown(profile.rescue_deadline) : null;
-    const rescueReq = settings.rescueStepsRequired || 3;
+    const weeklyPct = Math.min(100, Math.round(((activity.steps_completed || 0) / Math.max(1, weeklyGoal)) * 100));
+    const timeRem = G.getTimeRemainingInWeek();
 
     const tabs = [
-      { id: 'resumen', label: '🔥 Mi Racha & Tienda' },
-      { id: 'cursos', label: '🏆 Copa entre Cursos' },
-      { id: 'ranking', label: '📊 Ranking Individual' },
-      { id: 'insignias', label: '🎖️ Rangos e Insignias' }
+      { id: 'resumen', label: 'Mi constancia', icon: 'flame' },
+      { id: 'cursos', label: 'Entre comisiones', icon: 'users' },
+      { id: 'ranking', label: 'Tabla de alumnos', icon: 'chart' },
+      { id: 'insignias', label: 'Rangos e insignias', icon: 'award' }
     ];
+
+    let bodyHtml = '';
+    if (this.activeTab === 'resumen') {
+      bodyHtml = this._renderTabResumen(profile, course, settings, activity, rank, weeklyGoal, weeklyPct, timeRem, G, esc);
+    } else if (this.activeTab === 'cursos') {
+      bodyHtml = this._renderTabCursos(profile, course, esc);
+    } else if (this.activeTab === 'ranking') {
+      bodyHtml = this._renderTabRanking(profile, esc);
+    } else {
+      bodyHtml = this._renderTabInsignias(profile, G, esc);
+    }
 
     container.innerHTML = `
       <div class="space-y-6">
-        <!-- Encabezado -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div class="flex items-center gap-2 text-xs font-mono text-slate-500 mb-1">
-              <button onclick="volverAMaterias()" class="hover:text-blue-600 dark:hover:text-blue-400">← Volver a Materias</button>
-              <span>/</span>
-              <span>Desafíos y Competencia</span>
-            </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <span>⚡</span>
-              <span>Centro de Desafíos y Scoreboards</span>
-            </h2>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+              Constancia y seguimiento semanal
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              Métricas de práctica regular, cumplimiento de objetivos semanales y comparación entre comisiones.
+            </p>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-bold">
-              ⚡ ${profile.voltios || 0} Voltios
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+              ${profile.xp_total || 0} XP total
             </span>
-            <span class="px-3 py-1.5 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 font-bold">
-              ${rank.current.icono} ${profile.xp_total || 0} XP
-            </span>
-            <span class="px-3 py-1.5 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/30 font-bold">
-              🔥 ${profile.streak_current || 0} sem. (Récord: ${profile.streak_best || 0})
+            <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+              ${profile.voltios || 0} V disponibles
             </span>
           </div>
         </div>
 
-        <!-- Pestañas -->
-        <div class="flex flex-wrap gap-2">
-          ${tabs.map((t) => `
-            <button
-              onclick="GamificationUI.cambiarTab('${t.id}')"
-              class="px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-colors border ${
-                this.activeTab === t.id
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white shadow-sm'
-                  : 'bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'
-              }"
-            >
-              ${t.label}
-            </button>
-          `).join('')}
-        </div>
-
-        ${this.activeTab === 'resumen' ? `
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Columna izquierda: Racha, Rescate y Desafío -->
-            <div class="lg:col-span-7 space-y-5">
-              ${rescueActive ? `
-                <div class="p-5 rounded-2xl bg-gradient-to-br from-rose-500/15 to-amber-500/10 border border-rose-500/40 space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-sm sm:text-base font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2">
-                      <span>🆘</span>
-                      <span>Misión de Rescate de Racha Activa</span>
-                    </h3>
-                    <span class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-700 dark:text-rose-200 font-mono text-xs font-bold">
-                      ⏳ ${rescueCountdown.label}
-                    </span>
-                  </div>
-                  <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    Perdiste tu racha de <strong>${profile.streak_broken_from} semanas</strong>, pero tenés una ventana de gracia para recuperarla intacta: resolvé <strong>${rescueReq} pasos seguidos al primer intento, sin pedir pistas ni ver la resolución</strong>. Un error o pista reinicia el contador del rescate a 0/${rescueReq}.
-                  </p>
-                  <div class="flex items-center gap-2">
-                    ${Array.from({ length: rescueReq }).map((_, i) => `
-                      <div class="flex-1 h-3 rounded-full ${
-                        i < (profile.rescue_progress || 0)
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-200 dark:bg-slate-800'
-                      }"></div>
-                    `).join('')}
-                    <span class="font-mono text-xs font-bold text-rose-700 dark:text-rose-300 ml-1">
-                      ${profile.rescue_progress || 0}/${rescueReq}
-                    </span>
-                  </div>
-                </div>
-              ` : ''}
-
-              <!-- Meta Semanal -->
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>🔥</span>
-                    <span>Meta de Racha Semanal (${G.getISOWeekKey()})</span>
-                  </h3>
-                  <span class="text-xs font-mono ${activity.goal_met ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-500'}">
-                    ${activity.goal_met ? '✓ Semana asegurada' : `${activity.steps_completed || 0} / ${weeklyGoal} pasos`}
-                  </span>
-                </div>
-                <div class="w-full h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                  <div class="h-full rounded-full ${activity.goal_met ? 'bg-emerald-500' : 'bg-amber-500'}" style="width: ${weeklyPct}%"></div>
-                </div>
-                <div class="grid grid-cols-3 gap-2 pt-1 text-center font-mono text-xs">
-                  <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
-                    <div class="text-base font-bold text-slate-900 dark:text-white">${activity.xp_earned || 0}</div>
-                    <div class="text-[11px] text-slate-500">XP esta semana</div>
-                  </div>
-                  <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
-                    <div class="text-base font-bold text-slate-900 dark:text-white">${activity.perfect_steps || 0}</div>
-                    <div class="text-[11px] text-slate-500">Pasos limpios</div>
-                  </div>
-                  <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
-                    <div class="text-base font-bold text-slate-900 dark:text-white">${activity.exercises_completed || 0}</div>
-                    <div class="text-[11px] text-slate-500">Ej. completos</div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Desafío Semanal -->
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <div class="text-[11px] font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-bold">
-                      Desafío Especial de la Semana
-                    </div>
-                    <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-2">
-                      <span>${challenge.icono}</span>
-                      <span>${challenge.titulo}</span>
-                    </h3>
-                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">${challenge.descripcion}</p>
-                  </div>
-                  <span class="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 font-mono text-xs shrink-0">
-                    +${challenge.rewardXp} XP · +${challenge.rewardVoltios} ⚡
-                  </span>
-                </div>
-                <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                  <div class="h-full rounded-full bg-indigo-500" style="width: ${challengePct}%"></div>
-                </div>
-                <div class="text-xs font-mono text-slate-500 flex justify-between">
-                  <span>Progreso: ${challengeProgress} / ${challenge.target}</span>
-                  <span>${activity.challenge_completed ? '✓ Recompensa cobrada' : 'En curso'}</span>
-                </div>
-              </div>
-
-              <!-- Reglas de Puntuación XP Inteligente -->
-              <div class="p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
-                <div class="font-mono font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-[11px]">
-                  Cómo se calcula tu XP y cómo proteger tu racha
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-600 dark:text-slate-400">
-                  <div>• Paso validado: <strong class="text-slate-900 dark:text-white">+20 XP · +5 ⚡</strong></div>
-                  <div>• Bonus 1er intento: <strong class="text-emerald-600 dark:text-emerald-400">+10 XP</strong></div>
-                  <div>• Sin pedir pistas: <strong class="text-emerald-600 dark:text-emerald-400">+10 XP · +3 ⚡</strong></div>
-                  <div>• Ejercicio completo: <strong class="text-blue-600 dark:text-blue-400">+40 XP (+25 limpio)</strong></div>
-                  <div>• Meta semanal (${weeklyGoal} pasos): <strong class="text-amber-600 dark:text-amber-400">+100 XP · +30 ⚡</strong></div>
-                  <div>• Ver solución antes: <strong class="text-slate-500">+5 XP (modo práctica)</strong></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Columna derecha: Tienda de Recuperación e Historial -->
-            <div class="lg:col-span-5 space-y-5">
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-4">
-                <div class="flex items-center justify-between">
-                  <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>🛡️</span>
-                    <span>Tienda de Recuperación y Boosts</span>
-                  </h3>
-                  <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">⚡ ${profile.voltios || 0}</span>
-                </div>
-
-                <!-- Item 1: Escudo -->
-                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>🛡️ Escudo de Congelamiento</span>
-                      <span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-mono text-[10px]">
-                        Tenés ${profile.streak_freezes || 0}/3
-                      </span>
-                    </div>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                      Se activa automáticamente si no podés completar una semana, protegiendo tu racha intacta.
-                    </p>
-                  </div>
-                  <button
-                    onclick="GamificationUI.comprarItem('streak_freeze')"
-                    class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-mono font-semibold shrink-0"
-                    ${(profile.streak_freezes || 0) >= 3 ? 'disabled' : ''}
-                  >
-                    ⚡ ${settings.freezeCost || 80}
-                  </button>
-                </div>
-
-                <!-- Item 2: Impulso x2 -->
-                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>⚡ Impulso x2 XP</span>
-                      ${profile.double_xp_active ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">Activo</span>` : ''}
-                    </div>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                      Duplica el bonus XP y Voltios del próximo ejercicio que completes en su totalidad.
-                    </p>
-                  </div>
-                  <button
-                    onclick="GamificationUI.comprarItem('double_xp')"
-                    class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-mono font-semibold shrink-0"
-                    ${profile.double_xp_active ? 'disabled' : ''}
-                  >
-                    ${profile.double_xp_active ? 'Listo' : `⚡ ${settings.doubleXpCost || 50}`}
-                  </button>
-                </div>
-
-                <!-- Item 3: Prórroga de Rescate -->
-                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900 dark:text-white">⏳ Prórroga de Rescate (+24h)</div>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                      Suma 24 horas extra a tu ventana de Misión de Rescate si estás por quedarte sin tiempo.
-                    </p>
-                  </div>
-                  <button
-                    onclick="GamificationUI.comprarItem('rescue_extend')"
-                    class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-mono font-semibold shrink-0"
-                    ${!rescueActive ? 'disabled' : ''}
-                  >
-                    ⚡ ${settings.rescueExtendCost || 60}
-                  </button>
-                </div>
-              </div>
-
-              ${isDemo ? `
-                <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
-                  <div class="text-xs font-mono font-bold text-amber-800 dark:text-amber-300">
-                    🧪 Simulador de Recuperación (Modo Demo)
-                  </div>
-                  <p class="text-[11px] text-amber-900/80 dark:text-amber-200/80">
-                    Probá al instante qué ocurre cuando un alumno pierde una semana de estudio:
-                  </p>
-                  <div class="flex flex-wrap gap-2">
-                    <button
-                      onclick="GamificationUI.probarSimulacionRacha(true)"
-                      class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-mono font-semibold"
-                    >
-                      Probar Auto-Escudo 🛡️
-                    </button>
-                    <button
-                      onclick="GamificationUI.probarSimulacionRacha(false)"
-                      class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-mono font-semibold"
-                    >
-                      Probar Misión Rescate 🆘
-                    </button>
-                  </div>
-                </div>
-              ` : ''}
-
-              <!-- Actividad reciente -->
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Historial Reciente
-                </h3>
-                ${(this._eventsCache && this._eventsCache.length > 0) ? `
-                  <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-                    ${this._eventsCache.map((ev) => `
-                      <div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-0">
-                        <span class="text-slate-700 dark:text-slate-300 truncate">
-                          ${esc((ev.metadata && ev.metadata.label) || ev.event_type)}
-                        </span>
-                        <span class="font-mono shrink-0 text-[11px] ${
-                          ev.xp_delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
-                        }">
-                          ${ev.xp_delta ? `+${ev.xp_delta} XP` : ''} ${ev.voltios_delta ? `${ev.voltios_delta > 0 ? '+' : ''}${ev.voltios_delta}⚡` : ''}
-                        </span>
-                      </div>
-                    `).join('')}
-                  </div>
-                ` : `<p class="text-xs text-slate-500">Todavía no hay eventos registrados.</p>`}
-              </div>
-            </div>
-          </div>
-        ` : ''}
-
-        ${this.activeTab === 'cursos' ? this._renderTabCursos(profile, esc) : ''}
-        ${this.activeTab === 'ranking' ? this._renderTabRanking(profile, esc) : ''}
-        ${this.activeTab === 'insignias' ? this._renderTabInsignias(profile, G, esc) : ''}
-      </div>
-    `;
-  },
-
-  _renderTabCursos(profile, esc) {
-    const rows = this._courseBoardCache || [];
-    if (!rows.length) {
-      return `<div class="p-8 rounded-2xl bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500">Aún no hay cursos activos compitiendo esta semana.</div>`;
-    }
-
-    const medals = ['🥇', '🥈', '🥉'];
-    return `
-      <div class="space-y-5">
-        <div class="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/25 text-xs text-blue-800 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <span>
-            <strong>Criterio justo:</strong> La Copa entre Cursos se ordena por <strong>XP promedio semanal por alumno</strong>, para que comisiones grandes y chicas compitan en igualdad de condiciones.
-          </span>
-          <span class="font-mono shrink-0">Semana ${window.GamificationEngine.getISOWeekKey()}</span>
-        </div>
-
-        <!-- Podio Top 3 -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          ${rows.slice(0, 3).map((c, idx) => {
-            const isMine = profile.course_id === c.course_id;
+        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+          ${tabs.map((t) => {
+            const active = this.activeTab === t.id;
             return `
-              <div class="p-5 rounded-2xl border transition-colors ${
-                isMine
-                  ? 'bg-blue-500/10 border-blue-500/50 dark:bg-blue-950/30'
-                  : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
-              }">
-                <div class="flex items-center justify-between mb-2">
-                  <span class="text-2xl">${medals[idx] || '🏅'}</span>
-                  <span class="px-2 py-0.5 rounded font-mono text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    ${esc(c.course_code)}
-                  </span>
-                </div>
-                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>${esc(c.course_name)}</span>
-                  ${isMine ? '<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-600 text-white">Tu curso</span>' : ''}
-                </h3>
-                <div class="mt-3 flex items-baseline gap-2">
-                  <span class="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">${c.avg_weekly_xp}</span>
-                  <span class="text-xs font-mono text-slate-500">XP prom / alumno</span>
-                </div>
-                <div class="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono text-slate-500 space-y-1">
-                  <div>Total semanal: <strong class="text-slate-800 dark:text-slate-200">${c.total_weekly_xp} XP</strong></div>
-                  <div>Participación: <strong class="text-slate-800 dark:text-slate-200">${c.active_members}/${c.member_count} activos</strong> · 🔥 ${c.avg_streak} sem.</div>
-                  ${c.top_student_name ? `<div>MVP semanal: <strong class="text-emerald-600 dark:text-emerald-400">${esc(c.top_student_name)}</strong></div>` : ''}
-                </div>
-              </div>
+              <button
+                type="button"
+                onclick="GamificationUI.cambiarTab('${t.id}')"
+                class="px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }"
+              >
+                ${this._icon(t.icon, 'w-3.5 h-3.5')}
+                <span>${esc(t.label)}</span>
+              </button>
             `;
           }).join('')}
         </div>
 
-        <!-- Tabla Completa -->
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
-          <table class="w-full text-left text-xs font-mono">
-            <thead class="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th class="px-4 py-3">#</th>
-                <th class="px-4 py-3">Curso / Comisión</th>
-                <th class="px-4 py-3 text-right">XP Prom/Sem</th>
-                <th class="px-4 py-3 text-right">XP Total Sem</th>
-                <th class="px-4 py-3 text-center">Activos</th>
-                <th class="px-4 py-3 text-right">Racha Prom.</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
-              ${rows.map((c, idx) => `
-                <tr class="${profile.course_id === c.course_id ? 'bg-blue-500/5 font-semibold' : ''}">
-                  <td class="px-4 py-3">${medals[idx] || idx + 1}</td>
-                  <td class="px-4 py-3 font-sans">
-                    <div class="text-slate-900 dark:text-white font-semibold">${esc(c.course_name)}</div>
-                    <div class="text-[11px] font-mono text-slate-500">${esc(c.course_code)}</div>
-                  </td>
-                  <td class="px-4 py-3 text-right text-amber-600 dark:text-amber-400 font-bold">${c.avg_weekly_xp} XP</td>
-                  <td class="px-4 py-3 text-right text-slate-700 dark:text-slate-300">${c.total_weekly_xp} XP</td>
-                  <td class="px-4 py-3 text-center text-slate-600 dark:text-slate-400">${c.active_members}/${c.member_count}</td>
-                  <td class="px-4 py-3 text-right text-slate-700 dark:text-slate-300">🔥 ${c.avg_streak}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
+        ${bodyHtml}
+      </div>
+    `;
+  },
+
+  _renderTabResumen(profile, course, settings, activity, rank, weeklyGoal, weeklyPct, timeRem, G, esc) {
+    const challenge = G.getActiveChallenge(settings);
+    const chProg = Math.min(challenge.target, activity[challenge.metric] || 0);
+    const chPct = Math.round((chProg / Math.max(1, challenge.target)) * 100);
+    const freezeCost = settings.freezeCost || 80;
+    const maxFreezes = 3;
+    const timeLabel = timeRem.days > 0 ? `${timeRem.days}d ${timeRem.hours}h` : `${timeRem.hours}h`;
+    const isDemo = window.DataService.getMode() === 'demo';
+    const events = this._eventsCache || [];
+
+    return `
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Meta semanal -->
+          <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Objetivo semanal de práctica</div>
+                <div class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  <span class="font-mono">${activity.steps_completed || 0} / ${weeklyGoal}</span> pasos completados
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-medium ${
+                weeklyPct >= 100
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25'
+                  : 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/25'
+              }">
+                ${weeklyPct >= 100 ? 'Meta cumplida' : `Restan ${timeLabel}`}
+              </span>
+            </div>
+
+            <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full ${weeklyPct >= 100 ? 'bg-emerald-500' : 'bg-sky-500'} transition-all" style="width:${weeklyPct}%"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 pt-1 text-center">
+              <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div class="text-lg font-mono font-bold text-slate-900 dark:text-white">${profile.streak_current || 0}</div>
+                <div class="text-[11px] text-slate-500">Semanas seguidas</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div class="text-lg font-mono font-bold text-slate-900 dark:text-white">${profile.streak_best || 0}</div>
+                <div class="text-[11px] text-slate-500">Mejor marca</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div class="text-lg font-mono font-bold text-slate-900 dark:text-white">${activity.perfect_steps || 0}</div>
+                <div class="text-[11px] text-slate-500">Pasos sin error</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desafío semanal -->
+          <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">${esc(challenge.titulo)}</h3>
+              <span class="text-xs font-mono text-emerald-700 dark:text-emerald-400">
+                +${challenge.rewardXp} XP · +${challenge.rewardVoltios} V
+              </span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-400">${esc(challenge.descripcion)}</p>
+            <div class="flex items-center gap-3">
+              <div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full bg-emerald-500 transition-all" style="width:${chPct}%"></div>
+              </div>
+              <span class="text-xs font-mono text-slate-600 dark:text-slate-300">${chProg}/${challenge.target}</span>
+            </div>
+          </div>
+
+          <!-- Eventos recientes -->
+          <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Registro reciente de actividad</h3>
+            ${events.length ? `
+              <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${events.slice(0, 8).map((ev) => `
+                  <div class="py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <span class="text-slate-700 dark:text-slate-300 truncate">${esc((ev.metadata && ev.metadata.label) || ev.description || ev.event_type)}</span>
+                    <span class="font-mono text-slate-500 shrink-0">
+                      ${ev.xp_delta ? `${ev.xp_delta > 0 ? '+' : ''}${ev.xp_delta} XP` : ''}
+                      ${ev.voltios_delta ? ` · ${ev.voltios_delta > 0 ? '+' : ''}${ev.voltios_delta} V` : ''}
+                    </span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <p class="text-xs text-slate-500 dark:text-slate-400">Todavía no hay eventos registrados en esta sesión.</p>
+            `}
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Nivel actual -->
+          <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Categoría actual</span>
+              <span class="text-xs font-mono text-slate-500">${profile.xp_total || 0} XP</span>
+            </div>
+            <div class="text-base font-bold text-slate-900 dark:text-white">${esc(rank.current.nombre)}</div>
+            <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full bg-indigo-500" style="width:${rank.percent || 0}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">
+              ${rank.next ? `Faltan ${rank.xpToNext} XP para ${esc(rank.next.nombre)}.` : 'Nivel máximo alcanzado en la cátedra.'}
+            </div>
+          </div>
+
+          <!-- Escudos de constancia -->
+          <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <span class="text-sky-600 dark:text-sky-400">${this._icon('shield', 'w-4 h-4')}</span>
+                <span>Escudos de constancia</span>
+              </div>
+              <span class="text-xs font-mono text-slate-500">${profile.streak_freezes || 0}/${maxFreezes}</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Si una semana de parciales no llegás a completar la meta, el escudo protege automáticamente tu racha sin perder el acumulado.
+            </p>
+            <button
+              type="button"
+              onclick="GamificationUI.comprarEscudo()"
+              ${(profile.streak_freezes || 0) >= maxFreezes || (profile.voltios || 0) < freezeCost ? 'disabled' : ''}
+              class="w-full q-btn q-btn-secondary text-xs justify-center"
+            >
+              Canjear escudo por ${freezeCost} V
+            </button>
+          </div>
+
+          ${isDemo ? `
+            <div class="p-4 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div class="text-xs font-semibold text-slate-700 dark:text-slate-300">Simulación de prueba (Modo Demo)</div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Simula el cierre de una semana sin meta alcanzada para verificar escudos y recuperación en 48h.
+              </p>
+              <button
+                type="button"
+                onclick="GamificationUI.probarSimulacionSemanaPerdida()"
+                class="w-full q-btn q-btn-secondary text-xs justify-center"
+              >
+                Simular semana incompleta
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  },
+
+  _renderTabCursos(profile, course, esc) {
+    const rows = this._courseBoardCache || [];
+    return `
+      <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Desempeño por comisión</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Comparativa normalizada por promedio semanal de estudiantes para equilibrar comisiones de distinto tamaño.
+          </p>
+        </div>
+
+        <div class="space-y-2.5">
+          ${rows.length ? rows.map((r, idx) => {
+            const isMine = course && r.course_id === course.id;
+            return `
+              <div class="p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                isMine
+                  ? 'bg-emerald-500/5 border-emerald-500/35'
+                  : 'bg-slate-50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800'
+              }">
+                <div class="flex items-center gap-3">
+                  <span class="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+                    ${idx + 1}
+                  </span>
+                  <div>
+                    <div class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                      <span>${esc(r.course_name)}</span>
+                      <span class="text-xs font-mono text-slate-500">${esc(r.course_code)}</span>
+                      ${isMine ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-medium">Tu comisión</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">
+                      ${r.member_count || 0} integrante(s) · ${r.active_members || 0} activo(s) esta semana
+                    </div>
+                  </div>
+                </div>
+                <div class="text-right font-mono">
+                  <div class="text-sm font-bold text-emerald-700 dark:text-emerald-400">${r.avg_weekly_xp || 0} XP prom.</div>
+                  <div class="text-[11px] text-slate-500">${r.total_weekly_xp || 0} XP total</div>
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <p class="text-xs text-slate-500 py-6 text-center">No hay comisiones activas para mostrar.</p>
+          `}
         </div>
       </div>
     `;
@@ -765,71 +648,70 @@ window.GamificationUI = {
   _renderTabRanking(profile, esc) {
     const rows = this._individualBoardCache || [];
     return `
-      <div class="space-y-4">
+      <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Tabla semanal de estudiantes</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Ordenado por XP semanal y racha acumulada.</p>
+          </div>
+          <div class="inline-flex rounded-lg p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
             <button
+              type="button"
               onclick="GamificationUI.cambiarScopeRanking('course')"
-              class="px-3 py-1.5 rounded-lg font-semibold ${
+              class="px-3 py-1 rounded-md font-medium transition-colors ${
                 this.rankingScope === 'course'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }"
             >
-              Mi Curso
+              Mi comisión
             </button>
             <button
+              type="button"
               onclick="GamificationUI.cambiarScopeRanking('global')"
-              class="px-3 py-1.5 rounded-lg font-semibold ${
+              class="px-3 py-1 rounded-md font-medium transition-colors ${
                 this.rankingScope === 'global'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }"
             >
-              Todos los Cursos
+              Todas las comisiones
             </button>
           </div>
-          <span class="text-xs font-mono text-slate-500">Ordenado por XP semanal (${window.GamificationEngine.getISOWeekKey()})</span>
         </div>
 
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
-          <table class="w-full text-left text-xs font-mono">
-            <thead class="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
               <tr>
-                <th class="px-4 py-3">#</th>
-                <th class="px-4 py-3">Estudiante</th>
-                <th class="px-4 py-3">Curso</th>
-                <th class="px-4 py-3 text-right">XP Semanal</th>
-                <th class="px-4 py-3 text-right">XP Total</th>
-                <th class="px-4 py-3 text-right">Racha</th>
-                <th class="px-4 py-3 text-center">Insignias</th>
+                <th class="px-4 py-2.5 font-medium">#</th>
+                <th class="px-4 py-2.5 font-medium">Estudiante</th>
+                <th class="px-4 py-2.5 font-medium">Comisión</th>
+                <th class="px-4 py-2.5 font-medium text-right">XP semanal</th>
+                <th class="px-4 py-2.5 font-medium text-right">XP total</th>
+                <th class="px-4 py-2.5 font-medium text-right">Racha</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
               ${rows.length ? rows.map((r, idx) => {
                 const isMe = r.user_id === profile.id;
-                const rank = window.GamificationEngine.getRankInfo(r.xp_total || 0).current;
                 return `
-                  <tr class="${isMe ? 'bg-blue-500/10 font-semibold' : ''}">
-                    <td class="px-4 py-3">${idx < 3 ? ['🥇', '🥈', '🥉'][idx] : idx + 1}</td>
-                    <td class="px-4 py-3 font-sans">
-                      <div class="text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>${rank.icono}</span>
-                        <span>${esc(r.full_name)}</span>
-                        ${isMe ? '<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-mono">Vos</span>' : ''}
-                      </div>
+                  <tr class="${isMe ? 'bg-emerald-500/5 font-semibold' : ''}">
+                    <td class="px-4 py-3 font-mono text-slate-500">${idx + 1}</td>
+                    <td class="px-4 py-3 text-slate-900 dark:text-white">
+                      ${esc(r.full_name)}
+                      ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">Vos</span>' : ''}
                     </td>
-                    <td class="px-4 py-3 text-slate-500 dark:text-slate-400 font-sans">${esc(r.course_name)}</td>
-                    <td class="px-4 py-3 text-right text-amber-600 dark:text-amber-400 font-bold">${r.weekly_xp} XP</td>
-                    <td class="px-4 py-3 text-right text-slate-700 dark:text-slate-300">${r.xp_total} XP</td>
-                    <td class="px-4 py-3 text-right">🔥 ${r.streak_current}</td>
-                    <td class="px-4 py-3 text-center">🎖️ ${r.badges_count}</td>
+                    <td class="px-4 py-3 text-slate-500 dark:text-slate-400">${esc(r.course_name)}</td>
+                    <td class="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-400">${r.weekly_xp} XP</td>
+                    <td class="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">${r.xp_total} XP</td>
+                    <td class="px-4 py-3 text-right font-mono">${r.streak_current} sem</td>
                   </tr>
                 `;
               }).join('') : `
                 <tr>
-                  <td colspan="7" class="px-4 py-8 text-center text-slate-500 font-sans">
-                    No hay integrantes registrados en este filtro todavía.
+                  <td colspan="6" class="px-4 py-8 text-center text-slate-500">
+                    No hay estudiantes registrados en este filtro todavía.
                   </td>
                 </tr>
               `}
@@ -843,31 +725,35 @@ window.GamificationUI = {
   _renderTabInsignias(profile, G, esc) {
     const owned = new Set(profile.badges || []);
     return `
-      <div class="space-y-6">
-        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-          <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Escalera de Rangos de Ingeniería</h3>
+      <div class="space-y-5">
+        <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Niveles de progreso</h3>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             ${G.RANKS.map((rk) => {
               const unlocked = (profile.xp_total || 0) >= rk.minXp;
               return `
-                <div class="p-3 rounded-xl border text-center ${
+                <div class="p-3 rounded-xl border ${
                   unlocked
-                    ? 'bg-slate-50 dark:bg-slate-950/70 border-blue-500/40'
-                    : 'bg-slate-100/50 dark:bg-slate-950/30 border-slate-200 dark:border-slate-800 opacity-55'
+                    ? 'bg-emerald-500/5 border-emerald-500/35'
+                    : 'bg-slate-50 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
                 }">
-                  <div class="text-2xl mb-1">${rk.icono}</div>
-                  <div class="text-xs font-bold text-slate-900 dark:text-white leading-tight">${esc(rk.nombre)}</div>
-                  <div class="text-[11px] font-mono text-slate-500 mt-1">${rk.minXp} XP</div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <span class="${unlocked ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">
+                      ${this._icon(unlocked ? 'check' : 'lock', 'w-4 h-4')}
+                    </span>
+                    <span class="text-[11px] font-mono text-slate-500">${rk.minXp} XP</span>
+                  </div>
+                  <div class="text-xs font-semibold text-slate-900 dark:text-white leading-tight">${esc(rk.nombre)}</div>
                 </div>
               `;
             }).join('')}
           </div>
         </div>
 
-        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Insignias Desbloqueables</h3>
-            <span class="text-xs font-mono text-slate-500">${owned.size}/${G.BADGES.length} obtenidas</span>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Reconocimientos</h3>
+            <span class="text-xs font-mono text-slate-500">${owned.size}/${G.BADGES.length} obtenidos</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             ${G.BADGES.map((b) => {
@@ -875,17 +761,18 @@ window.GamificationUI = {
               return `
                 <div class="p-3.5 rounded-xl border flex items-start gap-3 ${
                   has
-                    ? 'bg-emerald-500/10 border-emerald-500/35'
+                    ? 'bg-emerald-500/5 border-emerald-500/35'
                     : 'bg-slate-50 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-60'
                 }">
-                  <div class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-xl shrink-0">
-                    ${b.icono}
+                  <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                    has
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400'
+                  }">
+                    ${this._icon(has ? 'award' : 'lock', 'w-4 h-4')}
                   </div>
                   <div class="min-w-0">
-                    <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>${esc(b.nombre)}</span>
-                      ${has ? '<span class="text-emerald-600 dark:text-emerald-400">✓</span>' : ''}
-                    </div>
+                    <div class="text-xs font-semibold text-slate-900 dark:text-white">${esc(b.nombre)}</div>
                     <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">${esc(b.descripcion)}</p>
                   </div>
                 </div>

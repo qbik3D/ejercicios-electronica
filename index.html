@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Qbik - Cátedra Interactiva de Ingeniería</title>
+  <title>Qbik Cátedra Interactiva · Ingeniería UNLaM</title>
 
   <!-- PWA & Metadatos Móviles -->
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0f172a">
-  <meta name="description" content="Plataforma interactiva de ejercicios guiados, compendio teórico y desafíos gamificados para ingeniería electrónica.">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="description" content="Plataforma académica interactiva de ejercicios guiados paso a paso y síntesis teórica de cátedra para Ingeniería Electrónica (UNLaM).">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Qbik Cátedra">
@@ -16,7 +16,6 @@
   <link rel="apple-touch-icon" href="icons/icon-192.svg">
 
   <script>
-    // Inmediatamente aplicar el tema guardado para evitar flash
     (function() {
       try {
         const saved = localStorage.getItem('qbik-theme');
@@ -28,6 +27,11 @@
       } catch (e) {}
     })();
   </script>
+
+  <!-- Tipografías unificadas: Plus Jakarta Sans (UI) + JetBrains Mono (fórmulas/unidades) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -51,262 +55,217 @@
     }
   </script>
 
-  <!-- KaTeX para renderizado de fórmulas matemáticas -->
+  <!-- KaTeX -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
 
-  <!-- Cliente oficial de Supabase v2 (para autenticación y base PostgreSQL en tiempo real) -->
+  <!-- Supabase JS v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Estilos propios -->
-  <link rel="stylesheet" href="styles.css?v=3.0">
+  <!-- Estilos propios v4.1 -->
+  <link rel="stylesheet" href="styles.css?v=4.1">
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-blue-600 selection:text-white transition-colors duration-150">
+<body class="min-h-screen flex flex-col selection:bg-blue-600 selection:text-white shell-hidden">
 
-  <!-- Barra de navegación superior limpia y espaciosa -->
-  <header class="border-b border-slate-200 dark:border-slate-800/80 sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm transition-colors">
-    <div class="max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-        <!-- Logo Qbik -->
-        <button
-          type="button"
-          onclick="if (AuthUI.currentProfile) { volverAMaterias(); }"
-          class="flex items-center hover:opacity-85 transition-opacity shrink-0 focus:outline-none"
-          title="Qbik Cátedra Interactiva"
-        >
-          <img id="header-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-7 sm:h-8 w-auto">
-        </button>
+  <!-- SIDEBAR FIJA ESCRITORIO (App Shell >= 1024px) -->
+  <aside id="app-sidebar" class="hidden lg:flex fixed inset-y-0 left-0 z-30 w-60 q-surface border-r flex-col justify-between p-4">
+    <div class="space-y-6 min-w-0">
+      <!-- Marca Institucional -->
+      <button type="button" onclick="if (AuthUI.currentProfile) { volverAMaterias(); }" class="flex items-center gap-2.5 px-2 text-left hover:opacity-85 transition-opacity focus:outline-none">
+        <img id="sidebar-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-7 w-auto">
+      </button>
 
-        <!-- Botón Volver a todas las materias -->
-        <div id="header-btn-volver-materias" class="hidden items-center gap-1.5 shrink-0 text-xs font-mono">
-          <span class="text-slate-300 dark:text-slate-700">/</span>
-          <button
-            onclick="volverAMaterias()"
-            title="Volver a la selección de materias"
-            class="text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white transition-colors flex items-center gap-1 font-medium"
-          >
-            <span>←</span>
-            <span>Materias</span>
-          </button>
-        </div>
-
-        <!-- Info de la materia activa -->
-        <div id="header-info-materia" class="hidden items-center gap-1.5 min-w-0 text-xs font-mono">
-          <span class="text-slate-300 dark:text-slate-700">/</span>
-          <span id="materia-icono-box" class="text-slate-400 select-none hidden">⚡</span>
-          <h1 id="materia-nombre-header" class="text-slate-900 dark:text-slate-200 truncate font-semibold">
-            Electrónica I
-          </h1>
-          <span id="materia-badge-revision" class="hidden px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-sans font-medium shrink-0">En revisión</span>
-          <span id="materia-badge" class="hidden"></span>
-          <p id="materia-subtitulo" class="hidden"></p>
-        </div>
-
-        <!-- Tagline visible solo en el portal -->
-        <div id="header-portal-tagline" class="hidden sm:flex items-center text-xs text-slate-500 font-mono">
-          <span class="text-slate-300 dark:text-slate-700 mx-2">/</span>
-          <span>Cátedra Interactiva</span>
-        </div>
+      <div class="px-2">
+        <div id="sidebar-user-name" class="text-xs font-semibold truncate">Estudiante</div>
+        <div id="sidebar-role-badge" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">Cátedra UNLaM</div>
       </div>
 
-      <!-- Barra de progreso, gamificación, PWA y acciones (lado derecho) -->
-      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0 text-xs font-mono">
-        <!-- Indicador Offline -->
-        <span
-          id="offline-badge"
-          class="hidden items-center gap-1 px-2 py-1 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[11px]"
-          title="Modo sin conexión: los cambios se sincronizarán automáticamente"
-        >
-          <span>📡</span>
-          <span class="hidden sm:inline">Offline</span>
-        </span>
-
-        <!-- Botón Instalar PWA -->
-        <button
-          id="btn-install-pwa"
-          onclick="PwaManager.promptInstall()"
-          title="Instalar como aplicación en tu dispositivo"
-          class="hidden items-center gap-1 px-2 py-1.5 rounded-lg bg-blue-600/10 hover:bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium transition-colors"
-        >
-          <span>📲</span>
-          <span class="hidden lg:inline">Instalar</span>
-        </button>
-
-        <div id="header-stats-container" class="hidden sm:flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-          <span id="stats-ejercicios">0/0 ej.</span>
-          <span class="text-slate-300 dark:text-slate-600">·</span>
-          <span id="stats-porcentaje" class="text-slate-900 dark:text-slate-300 font-bold">0%</span>
-          <div class="hidden"><div id="stats-barra-progreso"></div></div>
-        </div>
-
-        <!-- Botón Repaso Teórico (Imprimible / PDF) -->
-        <button
-          id="btn-repaso-teoria"
-          onclick="abrirVistaTeoria()"
-          title="Ver compendio teórico completo de la materia para repasar o imprimir en PDF"
-          class="hidden px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors items-center gap-1.5 font-medium"
-        >
-          <span>📖</span>
-          <span class="hidden md:inline">Compendio Teórico</span>
-        </button>
-
-        <!-- Controles de sesión activa (Gamificación, Admin y Perfil) -->
-        <div id="header-user-controls" class="hidden items-center gap-1.5 sm:gap-2">
-          <button
-            id="header-gamification-pill"
-            onclick="GamificationUI.abrirVistaGamificacion()"
-            title="Ver Racha Semanal, Tienda de Escudos y Scoreboards entre Cursos"
-            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/90 hover:border-amber-500/50 dark:hover:border-amber-500/50 text-slate-800 dark:text-slate-200 transition-colors"
-          >
-            <span>🔥 0</span>
-          </button>
-
-          <button
-            id="btn-nav-admin"
-            onclick="AdminUI.abrirPanelAdmin()"
-            title="Panel de Administración (Cursos, Usuarios y Materias)"
-            class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold transition-colors"
-          >
-            <span>⚙️</span>
-            <span class="hidden md:inline">Admin</span>
-          </button>
-
-          <div id="header-user-menu" class="flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-800">
-            <span id="header-user-name" class="hidden lg:inline text-slate-700 dark:text-slate-300 font-medium max-w-[120px] truncate">Usuario</span>
-            <button
-              id="btn-logout"
-              onclick="AuthUI.logout()"
-              title="Cerrar sesión"
-              class="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors"
-            >
-              Salir
-            </button>
-          </div>
-        </div>
-
-        <!-- Botón Modo Claro / Oscuro -->
-        <button
-          id="btn-theme-toggle"
-          onclick="toggleTheme()"
-          title="Cambiar a modo claro u oscuro"
-          class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 hover:text-amber-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-amber-300 dark:hover:bg-slate-900 transition-colors flex items-center justify-center text-sm"
-          aria-label="Cambiar tema claro u oscuro"
-        >
-          <span id="theme-toggle-icon">☀️</span>
-        </button>
-
-        <!-- Botón Reiniciar Avance -->
-        <button
-          id="btn-reiniciar-progreso"
-          title="Reiniciar avance de ejercicios"
-          class="text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 transition-colors hidden"
-        >
-          Reiniciar
-        </button>
-      </div>
+      <!-- Navegación principal dinámica según rol -->
+      <nav id="sidebar-nav" class="space-y-1 text-xs">
+        <!-- Renderizada por AuthUI.renderNavigation() -->
+      </nav>
     </div>
-  </header>
 
-  <!-- VISTA 0: LOGIN Y REGISTRO -->
-  <section id="vista-auth" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 animate-fade-in">
-    <!-- Se inyecta dinámicamente con auth-ui.js -->
-  </section>
+    <div class="space-y-2.5 text-xs">
+      <!-- Seguimiento semanal discreto -->
+      <div id="sidebar-constancy-box" class="p-3 rounded-xl q-elevated border space-y-1.5">
+        <div class="text-slate-500 dark:text-slate-400">Cargando seguimiento...</div>
+      </div>
 
-  <!-- VISTA 1: PORTAL DE SELECCIÓN DE MATERIAS (RECUADROS MINIMALISTAS + HUD GAMIFICACIÓN) -->
-  <section id="vista-seleccion-materias" class="hidden max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full animate-fade-in">
-    <!-- HUD de Racha, Desafío Semanal y Scoreboard -->
-    <div id="gamification-hud-portal" class="mb-6"></div>
-
-    <div class="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Mis Asignaturas
-          </h2>
-          <span id="portal-curso-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25"></span>
-        </div>
-        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Selecciona una materia habilitada para resolver problemas paso a paso y sumar XP para tu curso.
-        </p>
+      <!-- Acciones de sistema -->
+      <div class="flex items-center gap-1.5">
+        <button
+          id="btn-theme-sidebar"
+          onclick="toggleTheme()"
+          title="Cambiar tema claro u oscuro"
+          class="flex-1 h-9 px-2.5 rounded-xl q-elevated border text-xs font-medium flex items-center justify-center gap-1.5 hover:border-blue-500 transition-colors"
+        >
+          <span id="sidebar-theme-icon"></span>
+          <span id="sidebar-theme-label">Tema</span>
+        </button>
+        <button
+          id="btn-logout-sidebar"
+          onclick="AuthUI.logout()"
+          title="Cerrar sesión"
+          class="h-9 px-3 rounded-xl q-elevated border text-xs font-medium text-slate-500 hover:text-rose-500 transition-colors flex items-center justify-center gap-1"
+        >
+          <span id="sidebar-logout-icon"></span>
+        </button>
       </div>
 
       <button
-        id="btn-canjear-codigo-portal"
-        onclick="AuthUI.abrirModalCodigoCurso()"
-        class="self-start sm:self-auto px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-400 text-xs font-mono text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-900/60 transition-colors flex items-center gap-1.5"
+        id="btn-install-pwa-sidebar"
+        onclick="PwaManager.promptInstall()"
+        class="hidden w-full h-9 px-3 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 text-xs font-semibold items-center justify-center gap-1.5 transition-colors"
       >
-        <span>🎟️</span>
-        <span>Ingresar código de curso</span>
+        <span>Instalar aplicación</span>
       </button>
     </div>
+  </aside>
 
-    <!-- Estado vacío si el alumno no tiene materias habilitadas -->
-    <div id="portal-sin-materias" class="hidden"></div>
+  <!-- HEADER COMPACTO MÓVIL (App Shell < 1024px) -->
+  <header id="app-mobile-header" class="lg:hidden sticky top-0 z-30 h-14 px-4 q-surface border-b flex items-center justify-between gap-2 backdrop-blur-sm">
+    <button type="button" onclick="if (AuthUI.currentProfile) { volverAMaterias(); }" class="flex items-center gap-2 shrink-0 focus:outline-none">
+      <img id="header-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-6 w-auto">
+    </button>
 
-    <!-- Grilla de recuadros de materias -->
-    <div id="grid-materias-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-      <!-- Se inyecta dinámicamente con app.js -->
+    <div class="flex items-center gap-2 text-xs">
+      <span
+        id="offline-badge"
+        class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-medium"
+        title="Sin conexión"
+      >
+        <span>Offline</span>
+      </span>
+
+      <button
+        id="header-gamification-pill"
+        onclick="GamificationUI.abrirVistaGamificacion()"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg q-elevated border font-medium"
+        title="Constancia y comisiones"
+      >
+        <span>0 sem.</span>
+      </button>
+
+      <button
+        id="btn-install-pwa"
+        onclick="PwaManager.promptInstall()"
+        class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium"
+      >
+        <span>Instalar</span>
+      </button>
+
+      <button
+        id="btn-theme-toggle"
+        onclick="toggleTheme()"
+        class="p-1.5 rounded-lg q-elevated border text-slate-600 dark:text-slate-300"
+        aria-label="Cambiar tema claro u oscuro"
+      >
+        <span id="theme-toggle-icon"></span>
+      </button>
+
+      <button
+        id="btn-logout-mobile"
+        onclick="AuthUI.logout()"
+        class="px-2 py-1.5 rounded-lg q-elevated border text-slate-500 hover:text-rose-500 font-medium"
+        title="Cerrar sesión"
+      >
+        Salir
+      </button>
     </div>
-  </section>
+  </header>
 
-  <!-- VISTA 2: ENTORNO DE RESOLUCIÓN DE LA MATERIA SELECCIONADA -->
-  <div id="vista-materia-ejercicios" class="hidden flex-1 flex flex-col w-full animate-fade-in">
-    <main class="max-w-4xl xl:max-w-5xl 2xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
-      <!-- Barra de navegación rápida de ejercicios (Sutil y sin cajas) -->
-      <div class="mb-5 flex items-center justify-between gap-3 text-xs font-mono border-b border-slate-200 dark:border-slate-800/80 pb-3">
-        <button
-          onclick="toggleListaEjerciciosMovil()"
-          class="flex items-center gap-2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors truncate text-left"
-          title="Ver índice de ejercicios"
-        >
-          <span class="text-slate-400 dark:text-slate-500 text-sm">☰</span>
-          <span id="label-ejercicio-movil" class="truncate font-medium text-slate-800 dark:text-slate-200">Ver ejercicios</span>
-          <span id="icono-desplegable-movil" class="text-slate-400 dark:text-slate-500 text-[10px]">▾</span>
-        </button>
+  <!-- BOTTOM NAVIGATION BAR MÓVIL (< 1024px) -->
+  <nav id="app-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 px-2 q-surface border-t grid grid-cols-4 items-center">
+    <!-- Renderizada por AuthUI.renderNavigation() -->
+  </nav>
 
-        <div class="flex items-center gap-1.5 shrink-0 text-slate-500 dark:text-slate-400">
-          <button
-            onclick="navegarEjercicioRelativo(-1)"
-            title="Ejercicio anterior"
-            class="px-2 py-1 hover:text-slate-900 hover:bg-slate-200 dark:hover:text-white dark:hover:bg-slate-900 rounded transition-colors"
-          >
-            ◀ Ant
-          </button>
-          <span class="text-slate-300 dark:text-slate-800">|</span>
-          <button
-            onclick="navegarEjercicioRelativo(1)"
-            title="Ejercicio siguiente"
-            class="px-2 py-1 hover:text-slate-900 hover:bg-slate-200 dark:hover:text-white dark:hover:bg-slate-900 rounded transition-colors"
-          >
-            Sig ▶
-          </button>
+  <!-- CONTENEDOR PRINCIPAL -->
+  <div id="app-main-wrapper" class="flex-1 flex flex-col min-w-0 lg:pl-60 pb-16 lg:pb-0 transition-all">
+
+    <!-- VISTA 0: ACCESO ACADÉMICO (LOGIN / REGISTRO) -->
+    <section id="vista-auth" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 animate-fade-in">
+      <!-- Se inyecta con auth-ui.js -->
+    </section>
+
+    <!-- VISTA 1: INICIO DE CURSADA (PORTAL DE ASIGNATURAS) -->
+    <section id="vista-seleccion-materias" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
+      <!-- Alerta de ventana de rescate (solo visible si está activa) -->
+      <div id="rescue-alert-home" class="hidden mb-5"></div>
+
+      <!-- Encabezado de cursada -->
+      <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Tu cursada</h1>
+          <div class="flex flex-wrap items-center gap-2 mt-1">
+            <span id="portal-curso-badge" class="hidden text-xs text-slate-500 dark:text-slate-400 font-medium"></span>
+          </div>
         </div>
+
+        <button
+          id="btn-canjear-codigo-portal"
+          onclick="AuthUI.abrirModalCodigoCurso()"
+          class="self-start sm:self-auto q-btn-secondary h-9 px-3 text-xs inline-flex items-center gap-1.5"
+        >
+          <span>Ingresar código de comisión</span>
+        </button>
       </div>
 
-      <!-- Backdrop oscuro para cerrar el cajón -->
-      <div
-        id="backdrop-lista-ejercicios"
-        onclick="toggleListaEjerciciosMovil(false)"
-        class="hidden fixed inset-0 bg-slate-900/40 dark:bg-slate-950/80 z-40 transition-opacity"
-      ></div>
+      <!-- Hero: Continuar secuencia pedagógica -->
+      <div id="home-continue-hero" class="mb-6"></div>
 
-      <!-- Drawer lateral deslizable con el índice y filtros (se abre a demanda) -->
-      <aside
-        id="columna-lista-ejercicios"
-        class="hidden fixed inset-y-0 left-0 z-50 w-full sm:w-[360px] bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 p-4 overflow-y-auto flex flex-col shadow-2xl animate-slide-in-left"
-      >
-        <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      <!-- Estado vacío si no tiene materias habilitadas -->
+      <div id="portal-sin-materias" class="hidden mb-6"></div>
+
+      <!-- Grilla de asignaturas habilitadas -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Asignaturas habilitadas</h2>
+        </div>
+        <div id="grid-materias-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- Franja discreta de constancia semanal al pie -->
+      <div id="home-constancy-strip" class="mt-6"></div>
+    </section>
+
+    <!-- VISTA 2: PLAN DE UNIDAD (SECUENCIA ORDENADA TEORÍA -> PRÁCTICA) -->
+    <section id="vista-plan-unidad" class="hidden flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
+      <!-- Se inyecta dinámicamente con app.js -->
+    </section>
+
+    <!-- VISTA 3: TARJETA TEÓRICA PREVIA (MODO ENFOQUE - LECTURA) -->
+    <section id="vista-tarjeta-teorica" class="hidden flex-1 flex flex-col w-full animate-fade-in">
+      <!-- Se inyecta dinámicamente con app.js -->
+    </section>
+
+    <!-- VISTA 4: SESIÓN DE EJERCICIO (MODO ENFOQUE - PRÁCTICA) -->
+    <div id="vista-materia-ejercicios" class="hidden flex-1 flex flex-col w-full animate-fade-in">
+      <!-- Barra de navegación oculta para compatibilidad con drawer de inspección -->
+      <div class="hidden">
+        <span id="materia-icono-box"></span>
+        <span id="materia-nombre-header"></span>
+        <span id="materia-badge-revision"></span>
+        <span id="materia-badge"></span>
+        <span id="materia-subtitulo"></span>
+        <span id="stats-ejercicios">0/0</span>
+        <span id="stats-porcentaje">0%</span>
+        <div id="stats-barra-progreso"></div>
+        <span id="label-ejercicio-movil"></span>
+        <span id="icono-desplegable-movil"></span>
+      </div>
+
+      <!-- Drawer lateral opcional para saltar entre ejercicios permitidos -->
+      <div id="backdrop-lista-ejercicios" onclick="toggleListaEjerciciosMovil(false)" class="hidden fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-40 transition-opacity"></div>
+      <aside id="columna-lista-ejercicios" class="hidden fixed inset-y-0 left-0 z-50 w-full sm:w-[360px] q-surface border-r p-4 overflow-y-auto flex flex-col shadow-2xl animate-slide-in-left">
+        <div class="flex items-center justify-between pb-3 mb-3 border-b q-border shrink-0">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="font-semibold text-xs text-slate-900 dark:text-white uppercase tracking-wider font-mono">Índice</span>
-            <span id="unidad-filtro-badge" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 font-mono truncate">Unidad 1</span>
+            <span class="font-semibold text-xs uppercase tracking-wider">Índice de la materia</span>
+            <span id="unidad-filtro-badge" class="text-xs px-2 py-0.5 rounded q-elevated font-math truncate">Unidad 1</span>
           </div>
-          <button
-            onclick="toggleListaEjerciciosMovil(false)"
-            class="px-2 py-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-900 text-xs font-mono transition-colors shrink-0"
-            title="Cerrar lista"
-          >
-            ✕ Cerrar
+          <button onclick="toggleListaEjerciciosMovil(false)" class="px-2 py-1 rounded text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0">
+            Cerrar
           </button>
         </div>
 
@@ -318,204 +277,146 @@
           <input
             type="text"
             id="busqueda-ejercicios"
-            placeholder="Buscar por tema o título..."
-            class="w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-500 dark:focus:border-slate-600 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition-colors"
+            placeholder="Buscar ejercicio..."
+            class="w-full q-elevated border rounded-xl pl-3 pr-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
             oninput="filtrarPorTexto(this.value)"
           />
-          <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
 
         <div id="lista-ejercicios" class="flex-1 overflow-y-auto pr-1 space-y-1"></div>
       </aside>
 
-      <!-- Banner vivo de Misión de Rescate dentro de ejercicios -->
-      <div id="rescue-banner-ejercicio" class="hidden mb-4"></div>
-
-      <!-- Espacio centrado de resolución del ejercicio -->
-      <section class="w-full" id="vista-ejercicio"></section>
-    </main>
-  </div>
-
-  <!-- VISTA 3: COMPENDIO TEÓRICO COMPLETO (REPASO INTEGRAL E IMPRESIÓN PDF) -->
-  <section id="vista-compendio-teoria" class="hidden flex-1 w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-    <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-      <div>
-        <div class="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mb-1">
-          <button onclick="volverAEjercicios()" class="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition-colors">
-            <span>←</span>
-            <span>Volver a Ejercicios</span>
-          </button>
-          <span>/</span>
-          <span>Compendio Oficial</span>
-        </div>
-        <h2 id="teoria-materia-titulo" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-          <span>📖</span>
-          <span>Compendio Teórico y Fórmulas</span>
-        </h2>
-        <p id="teoria-materia-subtitulo" class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Conceptos fundamentales, deducciones analíticas y relaciones matemáticas clave para examen.
-        </p>
-      </div>
-
-      <div class="flex items-center gap-2.5 shrink-0 print:hidden">
-        <button
-          onclick="imprimirCompendioPDF()"
-          title="Imprimir o Guardar como PDF"
-          class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-medium shadow-sm transition-colors flex items-center gap-1.5"
-        >
-          <span>🖨️</span>
-          <span>Imprimir / Guardar PDF</span>
-        </button>
-        <button
-          onclick="volverAEjercicios()"
-          class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 font-mono text-xs transition-colors"
-        >
-          Cerrar
-        </button>
-      </div>
+      <!-- Espacio principal Focus Mode (barra superior + split view + footer sticky) -->
+      <section class="w-full flex-1 flex flex-col" id="vista-ejercicio"></section>
     </div>
 
-    <div id="contenedor-compendio-articulos" class="space-y-8"></div>
-  </section>
+    <!-- VISTA 5: COMPENDIO TEÓRICO COMPLETO (IMPRIMIBLE PDF) -->
+    <section id="vista-compendio-teoria" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
+      <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b q-border">
+        <div>
+          <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+            <button onclick="volverAlPlanDeUnidad()" class="hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors">
+              ← Volver al plan de unidad
+            </button>
+            <span>/</span>
+            <span>Compendio completo</span>
+          </div>
+          <h2 id="teoria-materia-titulo" class="text-xl sm:text-2xl font-bold tracking-tight">
+            Compendio Teórico y Fórmulas
+          </h2>
+          <p id="teoria-materia-subtitulo" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Síntesis conceptual, deducciones analíticas y relaciones clave de examen.
+          </p>
+        </div>
 
-  <!-- VISTA 4: CENTRO DE DESAFÍOS, RACHA, TIENDA Y SCOREBOARDS -->
-  <section id="vista-gamificacion" class="hidden flex-1 w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-    <!-- Se inyecta dinámicamente con gamification-ui.js -->
-  </section>
-
-  <!-- VISTA 5: PANEL DE ADMINISTRACIÓN -->
-  <section id="vista-admin" class="hidden flex-1 w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-    <!-- Se inyecta dinámicamente con admin-ui.js -->
-  </section>
-
-  <!-- Pie de página limpio y proporcionado con logo -->
-  <footer class="border-t border-slate-200 dark:border-slate-800/80 py-5 sm:py-6 mt-auto text-xs font-mono text-slate-500 bg-white dark:bg-slate-950 transition-colors">
-    <div class="max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <a href="https://qbik.com.ar" target="_blank" rel="noopener noreferrer" class="hover:opacity-85 transition-opacity" title="Qbik (qbik.com.ar)">
-          <img id="footer-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-6 sm:h-7 w-auto">
-        </a>
-        <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">|</span>
-        <span class="text-slate-600 dark:text-slate-400">Cátedra Interactiva de Ingeniería · PWA</span>
+        <div class="flex items-center gap-2 shrink-0 print:hidden">
+          <button onclick="imprimirCompendioPDF()" class="q-btn-primary h-9 px-3.5 text-xs">
+            Imprimir / Guardar PDF
+          </button>
+          <button onclick="volverAlPlanDeUnidad()" class="q-btn-secondary h-9 px-3.5 text-xs">
+            Cerrar
+          </button>
+        </div>
       </div>
-      <div>
-        <a href="https://qbik.com.ar" target="_blank" rel="noopener noreferrer" class="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors">
+
+      <div id="contenedor-compendio-articulos" class="space-y-8"></div>
+    </section>
+
+    <!-- VISTA 6: CONSTANCIA Y COMISIONES -->
+    <section id="vista-gamificacion" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in"></section>
+
+    <!-- VISTA 7: PANEL DOCENTE Y ADMINISTRACIÓN -->
+    <section id="vista-admin" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in"></section>
+
+    <!-- Pie de página sobrio -->
+    <footer id="app-footer" class="border-t q-border py-4 mt-auto text-xs text-slate-500 dark:text-slate-400 q-surface">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <img id="footer-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-5 w-auto">
+          <span class="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+          <span>Cátedra Interactiva de Ingeniería · UNLaM</span>
+        </div>
+        <a href="https://qbik.com.ar" target="_blank" rel="noopener noreferrer" class="hover:text-blue-500 transition-colors">
           qbik.com.ar
         </a>
       </div>
-    </div>
-  </footer>
+    </footer>
+  </div>
 
-  <!-- Contenedor de Toasts / Notificaciones de Gamificación y Estado -->
-  <div id="toast-container" class="fixed top-20 right-4 z-[60] flex flex-col gap-2.5 max-w-xs sm:max-w-sm pointer-events-none"></div>
+  <!-- Contenedor de notificaciones -->
+  <div id="toast-container" class="fixed top-16 right-4 z-[60] flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none"></div>
 
-  <!-- Banner flotante de Instalación PWA -->
-  <div
-    id="pwa-install-banner"
-    class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-2xl animate-fade-in"
-  >
+  <!-- Banner flotante PWA -->
+  <div id="pwa-install-banner" class="hidden fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-40 q-surface border rounded-2xl p-4 shadow-2xl animate-fade-in">
     <div class="flex items-start gap-3">
       <img src="icons/icon-192.svg" alt="Qbik PWA" class="w-10 h-10 rounded-xl shrink-0">
       <div class="min-w-0 flex-1">
-        <h4 class="text-sm font-bold text-slate-900 dark:text-white">Instalar Qbik Cátedra</h4>
-        <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-          Accedé directo desde tu pantalla de inicio y practicá incluso sin conexión.
+        <h4 class="text-sm font-bold">Instalar Qbik Cátedra</h4>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+          Accedé desde tu pantalla de inicio y consultá el material sin conexión.
         </p>
         <div class="flex items-center gap-2 mt-3">
-          <button
-            onclick="PwaManager.promptInstall()"
-            class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold font-mono transition-colors"
-          >
-            Instalar App
-          </button>
-          <button
-            onclick="PwaManager.dismissBanner()"
-            class="px-2.5 py-1.5 rounded-lg text-xs font-mono text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
-          >
-            Ahora no
-          </button>
+          <button onclick="PwaManager.promptInstall()" class="q-btn-primary h-8 px-3 text-xs">Instalar</button>
+          <button onclick="PwaManager.dismissBanner()" class="q-btn-secondary h-8 px-3 text-xs">Ahora no</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal para canjear código de curso desde el Portal -->
+  <!-- Modal código de comisión -->
   <div id="modal-codigo-curso" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden animate-fade-in">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <span>🎟️</span>
-          <span>Canjear Código de Curso</span>
-        </h3>
-        <button onclick="AuthUI.cerrarModalCodigoCurso()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm font-mono">✕</button>
+    <div class="q-surface border rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Ingresar código de comisión</h3>
+        <button onclick="AuthUI.cerrarModalCodigoCurso()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm">Cerrar</button>
       </div>
-      <p class="text-xs text-slate-600 dark:text-slate-400 mb-4 leading-relaxed">
-        Ingresá el código provisto por tu docente para asociarte a tu comisión y habilitar sus asignaturas automáticamente.
+      <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        Ingresá el código provisto por tu docente para inscribirte en esa comisión y habilitar la asignatura correspondiente.
       </p>
       <form onsubmit="AuthUI.submitModalCodigoCurso(event)" class="space-y-3">
         <input
           type="text"
           id="input-modal-codigo-curso"
           placeholder="Ej: TC3-26"
-          class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-mono uppercase text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+          class="w-full q-elevated border rounded-xl px-3.5 py-2.5 text-sm font-math uppercase focus:border-blue-500 focus:outline-none"
         />
-        <div id="error-modal-codigo-curso" class="hidden text-xs text-rose-500 font-mono"></div>
+        <div id="error-modal-codigo-curso" class="hidden text-xs text-rose-500 font-medium"></div>
         <div class="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onclick="AuthUI.cerrarModalCodigoCurso()"
-            class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-600 dark:text-slate-300"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-semibold"
-          >
-            Canjear
-          </button>
+          <button type="button" onclick="AuthUI.cerrarModalCodigoCurso()" class="q-btn-secondary h-9 px-3.5 text-xs">Cancelar</button>
+          <button type="submit" class="q-btn-primary h-9 px-4 text-xs">Inscribirme</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Modal de felicitaciones al completar todos los pasos de un ejercicio -->
+  <!-- Modal ejercicio completado -->
   <div id="modal-felicitaciones" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden animate-fade-in">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
-      <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl border border-emerald-200 dark:border-emerald-800/80">
-        🎉
+    <div class="q-surface border rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+      <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
       </div>
-      <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-1">
-        ¡Ejercicio completado!
-      </h3>
-      <p id="modal-felicitaciones-texto" class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-4 leading-relaxed">
-        Has resuelto correctamente todos los pasos de este problema.
-      </p>
+      <div>
+        <h3 class="text-base sm:text-lg font-bold">Ejercicio aprobado</h3>
+        <p id="modal-felicitaciones-texto" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+          Completaste correctamente todos los pasos de este problema y se habilitó el siguiente módulo.
+        </p>
+      </div>
 
-      <!-- Desglose de recompensas gamificadas -->
-      <div id="modal-felicitaciones-xp" class="hidden mb-5 text-left"></div>
+      <div id="modal-felicitaciones-xp" class="hidden text-left"></div>
 
-      <div class="flex items-center justify-center gap-2.5">
-        <button
-          onclick="cerrarModalFelicitaciones()"
-          class="px-3.5 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          Quedarme aquí
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
+        <button onclick="cerrarModalFelicitaciones(); volverAlPlanDeUnidad();" class="q-btn-secondary h-10 px-4 text-xs">
+          Volver al plan
         </button>
-        <button
-          id="btn-modal-siguiente-ejercicio"
-          onclick="avanzarDesdeModalFelicitaciones()"
-          class="px-4 py-2 text-xs font-mono font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors flex items-center gap-1.5 shadow-sm"
-        >
-          <span>Siguiente ejercicio</span>
-          <span>→</span>
+        <button id="btn-modal-siguiente-ejercicio" onclick="avanzarDesdeModalFelicitaciones()" class="q-btn-success h-10 px-4 text-xs">
+          Continuar secuencia →
         </button>
       </div>
     </div>
   </div>
 
   <!-- Scripts de Datos y Teoría -->
-  <script src="materias.js?v=3.0"></script>
+  <script src="materias.js?v=4.1"></script>
   <script src="teoria_e1.js?v=2.4"></script>
   <script src="teoria_tc3.js?v=2.4"></script>
   <script src="teoria_ea1.js?v=2.4"></script>
@@ -525,16 +426,18 @@
   <script src="ejercicios_ea1.js"></script>
   <script src="ejercicios_e2.js"></script>
 
-  <!-- Capa PWA, Auth, Backend y Gamificación -->
+  <!-- Capa PWA, Iconos, Secuencia, Auth, Backend y Gamificación -->
+  <script src="js/icons.js?v=4.1"></script>
   <script src="js/supabase-config.js?v=3.1"></script>
-  <script src="js/data-service.js?v=3.0"></script>
-  <script src="js/gamification.js?v=3.0"></script>
-  <script src="js/pwa.js?v=3.0"></script>
-  <script src="js/auth-ui.js?v=3.0"></script>
-  <script src="js/gamification-ui.js?v=3.0"></script>
-  <script src="js/admin-ui.js?v=3.0"></script>
+  <script src="js/data-service.js?v=4.1"></script>
+  <script src="js/sequence.js?v=4.1"></script>
+  <script src="js/gamification.js?v=4.1"></script>
+  <script src="js/pwa.js?v=4.1"></script>
+  <script src="js/auth-ui.js?v=4.1"></script>
+  <script src="js/gamification-ui.js?v=4.1"></script>
+  <script src="js/admin-ui.js?v=4.1"></script>
 
   <!-- Lógica principal -->
-  <script src="app.js?v=3.0"></script>
+  <script src="app.js?v=4.1"></script>
 </body>
 </html>

@@ -5,11 +5,12 @@
 
 // Estado global de la aplicación
 const AppState = {
-  vistaActual: 'materias', // 'auth' | 'materias' | 'ejercicios' | 'teoria' | 'gamificacion' | 'admin'
+  vistaActual: 'auth', // 'auth' | 'materias' | 'plan-unidad' | 'tarjeta-teorica' | 'ejercicios' | 'teoria' | 'gamificacion' | 'admin'
   materiaSeleccionada: 'electronica-1',
   temaSeleccionado: 'cc',
   textoBusqueda: '',
   teoriaAbierta: false,
+  tarjetaTeoricaActual: null,
   ejercicioActualId: null,
   pasoActualIndex: 0,
   unidadesColapsadas: {}, // { [unidadId]: boolean }
@@ -17,10 +18,17 @@ const AppState = {
   solucionReveladaPorPaso: {}, // { [ejercicioId_pasoId]: boolean } - Solo en memoria para la sesión activa
   intentosPorPaso: {}, // { [ejercicioId_pasoId]: cantidadErrores }
   solucionConsultadaAntesPorPaso: {}, // { [ejercicioId_pasoId]: boolean }
+  feedbackPasoActual: null, // { tone: 'success'|'error'|'warn', html: string }
   ultimoRewardEjercicio: null,
   progresoUsuario: {}, // { [ejercicioId]: { resuelto: bool, pasosCompletados: [pasoId, ...] } }
   listaEjerciciosMovilAbierta: false
 };
+
+function _uiIcon(name, cls = 'w-4 h-4') {
+  return window.Icons && typeof window.Icons.svg === 'function'
+    ? window.Icons.svg(name, cls)
+    : '';
+}
 
 // Obtener la configuración de la materia activa
 function getMateriaConfig() {
@@ -203,24 +211,34 @@ function toggleTheme() {
 
 function actualizarLogosYIconoTema() {
   const isDark = document.documentElement.classList.contains('dark');
-  
-  // Icono del botón
+
+  const iconSvg = _uiIcon(isDark ? 'sun' : 'moon', 'w-4 h-4');
   const iconSpan = document.getElementById('theme-toggle-icon');
-  if (iconSpan) {
-    iconSpan.innerText = isDark ? '☀️' : '🌙';
-  }
+  if (iconSpan) iconSpan.innerHTML = iconSvg;
+
+  const sidebarIcon = document.getElementById('sidebar-theme-icon');
+  if (sidebarIcon) sidebarIcon.innerHTML = iconSvg;
+
+  const sidebarLabel = document.getElementById('sidebar-theme-label');
+  if (sidebarLabel) sidebarLabel.innerText = isDark ? 'Modo claro' : 'Modo oscuro';
+
+  const sidebarLogoutIcon = document.getElementById('sidebar-logout-icon');
+  if (sidebarLogoutIcon) sidebarLogoutIcon.innerHTML = _uiIcon('logout', 'w-4 h-4');
+
   const btnToggle = document.getElementById('btn-theme-toggle');
   if (btnToggle) {
     btnToggle.title = isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
   }
 
-  // Logos de Qbik: logo-hz-dark.png (letras claras para fondo oscuro) vs logo-hz-white.png (letras oscuras para fondo claro)
+  // Logos de Qbik: logo-hz-dark.png (fondo oscuro) vs logo-hz-white.png (fondo claro)
   const headerLogo = document.getElementById('header-logo-img');
   const footerLogo = document.getElementById('footer-logo-img');
+  const sidebarLogo = document.getElementById('sidebar-logo-img');
   const logoSrc = isDark ? 'logo-hz-dark.png' : 'logo-hz-white.png';
 
   if (headerLogo) headerLogo.src = logoSrc;
   if (footerLogo) footerLogo.src = logoSrc;
+  if (sidebarLogo) sidebarLogo.src = logoSrc;
 }
 
 // Inicialización de la aplicación
@@ -258,9 +276,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Pre-cargar progreso remoto para las materias habilitadas si estamos en Supabase online
   if (window.DataService && window.DataService.isSupabaseMode() && navigator.onLine) {
-    const enabled = session.profile.role === 'admin'
-      ? Object.keys(MATERIAS_CONFIG || {})
-      : (session.profile.enabled_subjects || []);
+    const enabled = window.AuthUI ? window.AuthUI.getMateriasHabilitadasIds() : [];
     Promise.allSettled(
       enabled.map((sid) => window.DataService.loadSubjectProgress(session.profile.id, sid))
     ).then(() => {
@@ -289,7 +305,7 @@ function procesarRutaHash() {
     return;
   }
 
-  const hash = window.location.hash;
+  const hash = window.location.hash || '';
   if (hash === '#gamificacion') {
     if (window.GamificationUI) {
       window.GamificationUI.abrirVistaGamificacion();
@@ -297,40 +313,56 @@ function procesarRutaHash() {
     }
   }
   if (hash === '#admin') {
-    if (window.AdminUI && window.AuthUI.currentProfile.role === 'admin') {
+    if (window.AdminUI && window.AuthUI.puedeGestionarComisiones()) {
       window.AdminUI.abrirPanelAdmin();
       return;
     }
   }
   if (hash.startsWith('#materia=')) {
-    const materiaId = hash.replace('#materia=', '').trim();
+    const raw = hash.replace('#materia=', '').trim();
+    const parts = raw.split('&unidad=');
+    const materiaId = parts[0];
+    const unidadId = parts[1] || null;
     if (typeof MATERIAS_CONFIG !== 'undefined' && MATERIAS_CONFIG[materiaId]) {
       if (AppState.materiaSeleccionada === materiaId && AppState.vistaActual === 'teoria') {
         return;
       }
-      abrirMateria(materiaId);
+      abrirMateria(materiaId, unidadId);
       return;
     }
   }
   volverAMaterias();
 }
 
-// Renderizar la grilla de recuadros de selección de materias habilitadas
+// Renderizar el Inicio / Portal UNLaM: "Continuar donde dejaste" + Materias habilitadas + Franja de constancia
 function renderizarGridMaterias() {
   const container = document.getElementById('grid-materias-cards');
   const emptyContainer = document.getElementById('portal-sin-materias');
   const cursoBadge = document.getElementById('portal-curso-badge');
+  const continueHero = document.getElementById('home-continue-hero');
   if (!container || typeof MATERIAS_CONFIG === 'undefined') return;
 
   const profile = window.AuthUI && window.AuthUI.currentProfile;
   const course = window.AuthUI && window.AuthUI.currentCourse;
+  const enrollments = (window.AuthUI && window.AuthUI.currentEnrollments) || [];
+  const esc = window.escapeHtml || ((s) => String(s || ''));
 
   if (cursoBadge) {
-    if (course) {
-      cursoBadge.innerText = `🎓 ${course.name} (${course.code})`;
+    if (profile && profile.role === 'admin') {
+      cursoBadge.innerHTML = `${_uiIcon('sliders', 'w-3.5 h-3.5')} <span>Vista Administrador · Todas las materias</span>`;
       cursoBadge.classList.remove('hidden');
-    } else if (profile && profile.role === 'admin') {
-      cursoBadge.innerText = '⚙️ Vista Administrador';
+    } else if (profile && profile.role === 'teacher') {
+      const count = (profile.enabled_subjects || []).length;
+      cursoBadge.innerHTML = `${_uiIcon('users', 'w-3.5 h-3.5')} <span>Docente · ${count} ${count === 1 ? 'cátedra asignada' : 'cátedras asignadas'}</span>`;
+      cursoBadge.classList.remove('hidden');
+    } else if (enrollments.length > 0) {
+      const names = enrollments
+        .map((e) => (e.course ? `${e.course.name} (${e.course.code})` : null))
+        .filter(Boolean);
+      cursoBadge.innerHTML = `${_uiIcon('graduationCap', 'w-3.5 h-3.5')} <span>${esc(names.slice(0, 2).join(' · '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</span>`;
+      cursoBadge.classList.remove('hidden');
+    } else if (course) {
+      cursoBadge.innerHTML = `${_uiIcon('graduationCap', 'w-3.5 h-3.5')} <span>${esc(course.name)} (${esc(course.code)})</span>`;
       cursoBadge.classList.remove('hidden');
     } else {
       cursoBadge.classList.add('hidden');
@@ -338,13 +370,70 @@ function renderizarGridMaterias() {
   }
 
   if (window.GamificationUI) {
-    window.GamificationUI.renderPortalHud();
+    window.GamificationUI.actualizarHUD();
   }
 
-  const todasLasMaterias = Object.values(MATERIAS_CONFIG);
-  const materias = profile && window.AuthUI
-    ? todasLasMaterias.filter((m) => window.AuthUI.tieneAccesoAMateria(m.id))
-    : todasLasMaterias;
+  const habilitadasIds = window.AuthUI ? window.AuthUI.getMateriasHabilitadasIds() : [];
+  const materias = habilitadasIds
+    .map((id) => MATERIAS_CONFIG[id])
+    .filter(Boolean);
+
+  if (continueHero) {
+    const rec = (window.SequenceEngine && profile && materias.length)
+      ? window.SequenceEngine.getRecommendedNextForHome(profile, habilitadasIds)
+      : null;
+
+    if (rec && rec.nextItem && rec.nextUnidad) {
+      const mat = rec.materia;
+      const item = rec.nextItem;
+      const unidad = rec.nextUnidad;
+      const comision = window.AuthUI ? window.AuthUI.getComisionDeMateria(mat.id) : null;
+      const isTheory = item.kind === 'theory';
+      const titlePlain = esc(String(item.title || '').replace(/\$/g, ''));
+
+      continueHero.classList.remove('hidden');
+      continueHero.innerHTML = `
+        <div class="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 font-medium">
+                Continuar recorrido
+              </span>
+              <span class="text-slate-500 dark:text-slate-400 font-medium">${esc(mat.nombre)}</span>
+              ${comision ? `<span class="font-mono text-[11px] text-slate-400">· ${esc(comision.code)}</span>` : ''}
+            </div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              Unidad ${unidad.numero}: ${esc(unidad.titulo)}
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              ${isTheory ? 'Lectura previa recomendada:' : 'Siguiente ejercicio en secuencia:'}
+              <strong class="text-slate-800 dark:text-slate-200">${esc(item.codeLabel)} — ${titlePlain}</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onclick="abrirMateria('${mat.id}', '${unidad.id}')"
+              class="q-btn q-btn-secondary text-xs"
+            >
+              Ver plan de unidad
+            </button>
+            <button
+              type="button"
+              onclick="abrirItemSecuencia('${mat.id}', '${unidad.id}', '${item.id}')"
+              class="q-btn q-btn-primary text-xs sm:text-sm"
+            >
+              ${_uiIcon(isTheory ? 'book' : 'play', 'w-4 h-4')}
+              <span>${isTheory ? 'Leer tarjeta teórica' : 'Comenzar ejercicio'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      continueHero.classList.add('hidden');
+      continueHero.innerHTML = '';
+    }
+  }
 
   if (materias.length === 0) {
     container.innerHTML = '';
@@ -352,26 +441,31 @@ function renderizarGridMaterias() {
     if (emptyContainer) {
       emptyContainer.classList.remove('hidden');
       emptyContainer.innerHTML = `
-        <div class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-center max-w-xl mx-auto space-y-4">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-2xl">🎓</div>
+        <div class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center max-w-xl mx-auto space-y-4">
+          <div class="w-12 h-12 mx-auto rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            ${_uiIcon('graduationCap', 'w-6 h-6')}
+          </div>
           <div>
             <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Todavía no tenés materias habilitadas</h3>
             <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
-              Un administrador aún debe asignarte tus asignaturas desde el Panel Admin, o bien podés ingresar un <strong>código de curso</strong> provisto por tu docente para habilitarlas al instante.
+              Ingresá el código de tu comisión provisto por el docente para inscribirte automáticamente, o aguardá la asignación del administrador.
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
+              type="button"
               onclick="AuthUI.abrirModalCodigoCurso()"
-              class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-semibold transition-colors"
+              class="q-btn q-btn-primary text-xs"
             >
-              🎟️ Ingresar código de curso
+              ${_uiIcon('ticket', 'w-4 h-4')}
+              <span>Ingresar código de comisión</span>
             </button>
             <button
+              type="button"
               onclick="GamificationUI.abrirVistaGamificacion('cursos')"
-              class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              class="q-btn q-btn-secondary text-xs"
             >
-              🏆 Ver Copa entre Cursos
+              Ver comisiones
             </button>
           </div>
         </div>
@@ -388,93 +482,68 @@ function renderizarGridMaterias() {
 
   const userId = profile ? profile.id : 'anon';
 
-  let html = materias.map(materia => {
-    const banco = (typeof BANCO_MATERIAS !== 'undefined' && BANCO_MATERIAS[materia.id])
-      ? BANCO_MATERIAS[materia.id]
-      : (materia.id === 'electronica-1' && typeof BANCO_EJERCICIOS !== 'undefined' ? BANCO_EJERCICIOS : []);
-
-    const totalEjercicios = banco.length;
-    let totalPasos = 0;
-    let pasosResueltos = 0;
-    let ejerciciosResueltos = 0;
-
-    try {
-      const data = localStorage.getItem(`qbik_progreso_${userId}_${materia.id}`);
-      if (data) {
-        const prog = JSON.parse(data);
-        banco.forEach(ej => {
-          const pasosLen = ej.pasos ? ej.pasos.length : 0;
-          totalPasos += pasosLen;
-          if (prog[ej.id] && prog[ej.id].pasosCompletados) {
-            pasosResueltos += prog[ej.id].pasosCompletados.length;
-            if (prog[ej.id].pasosCompletados.length === pasosLen && pasosLen > 0) {
-              ejerciciosResueltos++;
-            }
-          }
-        });
-      } else {
-        banco.forEach(ej => {
-          totalPasos += ej.pasos ? ej.pasos.length : 0;
-        });
-      }
-    } catch (e) {
-      console.warn("Error leyendo progreso:", e);
-    }
-
-    const porcentaje = totalPasos > 0 ? Math.round((pasosResueltos / totalPasos) * 100) : 0;
+  container.innerHTML = materias.map((materia) => {
+    const stats = window.SequenceEngine
+      ? window.SequenceEngine.getSubjectSummaryStats(userId, materia.id)
+      : { totalExercises: 0, doneExercises: 0, pct: 0, nextUnidad: null };
+    const comision = window.AuthUI ? window.AuthUI.getComisionDeMateria(materia.id) : null;
     const unidadesCount = materia.unidades ? materia.unidades.length : 0;
 
     return `
-      <div 
-        class="border border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900/40 rounded-xl p-5 shadow-sm dark:shadow-none transition-colors flex flex-col justify-between cursor-pointer group"
+      <div
+        class="border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-white dark:bg-slate-900 rounded-xl p-5 shadow-xs transition-colors flex flex-col justify-between cursor-pointer group"
         onclick="abrirMateria('${materia.id}')"
       >
         <div>
-          <div class="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400 mb-2">
-            <span class="flex items-center gap-1.5">
-              <span>${materia.codigo}</span>
-              ${materia.advertencia ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-sans font-medium">En revisión</span>` : ''}
-            </span>
-            <span>${ejerciciosResueltos}/${totalEjercicios} resueltos</span>
+          <div class="flex items-center justify-between gap-2 text-xs mb-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium">${esc(materia.codigo)}</span>
+              ${comision ? `<span class="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 truncate">${esc(comision.code)}</span>` : ''}
+              ${materia.advertencia ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 font-medium">En revisión</span>` : ''}
+            </div>
+            <span class="font-mono text-slate-500 dark:text-slate-400 shrink-0">${stats.doneExercises}/${stats.totalExercises} ej.</span>
           </div>
 
-          <h3 class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-2 mb-1.5">
-            <span>${materia.icono}</span>
-            <span>${materia.nombre}</span>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors flex items-center gap-2 mb-1.5">
+            <span class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+              ${_uiIcon('book', 'w-4 h-4')}
+            </span>
+            <span class="truncate">${esc(materia.nombre)}</span>
           </h3>
 
           <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-            ${materia.descripcion}
+            ${esc(materia.descripcion)}
           </p>
           ${materia.advertencia ? `
-            <div class="mt-2 text-[11px] text-amber-700 dark:text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded flex items-center gap-1.5 font-sans">
-              <span>⚠️</span>
-              <span>${materia.advertencia}</span>
+            <div class="mt-2.5 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
+              ${_uiIcon('alert', 'w-3.5 h-3.5 shrink-0')}
+              <span>${esc(materia.advertencia)}</span>
             </div>
           ` : ''}
         </div>
 
-        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2.5">
+        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
           <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: ${porcentaje}%"></div>
+            <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: ${stats.pct}%"></div>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">${unidadesCount} un. · ${porcentaje}%</span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">${unidadesCount} un. · ${stats.pct}%</span>
             <div class="flex items-center gap-3">
-              <button 
+              <button
+                type="button"
                 onclick="event.stopPropagation(); abrirTeoriaDeMateria('${materia.id}');"
-                title="Ver compendio teórico de esta materia"
-                class="text-xs text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 font-mono transition-colors flex items-center gap-1"
+                class="text-xs text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-400 font-medium transition-colors inline-flex items-center gap-1"
               >
-                <span>📖</span>
-                <span>Teoría</span>
+                ${_uiIcon('file', 'w-3.5 h-3.5')}
+                <span>Compendio</span>
               </button>
-              <button 
+              <button
+                type="button"
                 onclick="event.stopPropagation(); abrirMateria('${materia.id}')"
-                class="text-xs text-slate-700 group-hover:text-slate-900 dark:text-slate-300 dark:group-hover:text-white font-mono flex items-center gap-1 transition-colors font-semibold"
+                class="text-xs text-slate-800 group-hover:text-emerald-600 dark:text-slate-200 dark:group-hover:text-emerald-400 font-semibold inline-flex items-center gap-1 transition-colors"
               >
-                <span>Ejercicios</span>
-                <span>→</span>
+                <span>Abrir recorrido</span>
+                ${_uiIcon('arrowRight', 'w-3.5 h-3.5')}
               </button>
             </div>
           </div>
@@ -482,12 +551,10 @@ function renderizarGridMaterias() {
       </div>
     `;
   }).join('');
-
-  container.innerHTML = html;
 }
 
-// Abrir entorno de ejercicios de una materia específica
-async function abrirMateria(materiaId) {
+// Abrir el Plan de Unidad (Teoría previa -> Práctica secuencial) de una materia
+async function abrirMateria(materiaId, unidadIdOpcional = null) {
   if (!window.AuthUI || !window.AuthUI.currentProfile) {
     if (window.AuthUI) window.AuthUI.renderAuthView();
     return;
@@ -495,9 +562,9 @@ async function abrirMateria(materiaId) {
   if (!window.AuthUI.tieneAccesoAMateria(materiaId)) {
     if (window.GamificationUI) {
       window.GamificationUI.showToast({
-        icon: '🔒',
+        iconName: 'lock',
         title: 'Materia no habilitada',
-        subtitle: 'Esta asignatura no está asignada a tu usuario. Consultá con un administrador.',
+        subtitle: 'Ingresá el código de tu comisión o consultá con tu docente/administrador.',
         tone: 'rose'
       });
     }
@@ -507,82 +574,471 @@ async function abrirMateria(materiaId) {
 
   if (typeof MATERIAS_CONFIG === 'undefined' || !MATERIAS_CONFIG[materiaId]) return;
 
-  AppState.vistaActual = 'ejercicios';
+  AppState.vistaActual = 'plan-unidad';
   AppState.materiaSeleccionada = materiaId;
   localStorage.setItem('electronica_materia_activa', materiaId);
 
-  // Actualizar URL hash si difiere
-  if (window.location.hash !== `#materia=${materiaId}`) {
-    window.location.hash = `materia=${materiaId}`;
-  }
-
-  // Alternar visibilidad de las vistas
-  window.AuthUI.ocultarTodasLasVistas();
-  const vistaMateria = document.getElementById('vista-materia-ejercicios');
-  if (vistaMateria) vistaMateria.classList.remove('hidden');
-
-  // Ajustar cabecera para modo materia
-  const btnVolver = document.getElementById('header-btn-volver-materias');
-  const infoMateria = document.getElementById('header-info-materia');
-  const statsContainer = document.getElementById('header-stats-container');
-  const btnReiniciar = document.getElementById('btn-reiniciar-progreso');
-  const btnRepasoTeoria = document.getElementById('btn-repaso-teoria');
-  const taglinePortal = document.getElementById('header-portal-tagline');
-
-  if (btnVolver) {
-    btnVolver.classList.remove('hidden');
-    btnVolver.classList.add('flex');
-  }
-  if (infoMateria) {
-    infoMateria.classList.remove('hidden');
-    infoMateria.classList.add('flex');
-  }
-  if (statsContainer) {
-    statsContainer.className = 'hidden sm:flex items-center gap-2 text-xs text-slate-400 font-mono';
-  }
-  if (btnReiniciar) {
-    btnReiniciar.className = 'p-1 rounded-lg text-slate-500 hover:text-rose-400 transition-colors hidden sm:block shrink-0';
-  }
-  if (btnRepasoTeoria) {
-    btnRepasoTeoria.classList.remove('hidden');
-    btnRepasoTeoria.classList.add('flex');
-  }
-  if (taglinePortal) {
-    taglinePortal.classList.add('hidden');
-    taglinePortal.classList.remove('flex', 'sm:flex');
-  }
-
   const materia = getMateriaConfig();
-  AppState.temaSeleccionado = (materia.unidades && materia.unidades.length > 0) ? materia.unidades[0].id : 'todos';
+  const unidades = materia.unidades || [];
+  const unidadValida = unidadIdOpcional && unidades.some((u) => u.id === unidadIdOpcional)
+    ? unidadIdOpcional
+    : (unidades[0] ? unidades[0].id : 'todos');
+  AppState.temaSeleccionado = unidadValida;
   AppState.solucionReveladaPorPaso = {};
   AppState.intentosPorPaso = {};
   AppState.solucionConsultadaAntesPorPaso = {};
+  AppState.feedbackPasoActual = null;
   AppState.ultimoRewardEjercicio = null;
-  AppState.textoBusqueda = '';
-  AppState.unidadesColapsadas = {};
 
   await cargarProgreso();
-  actualizarUIHeaderMateria();
-  renderizarFiltrosUnidades();
 
-  const banco = getBancoEjerciciosActual();
-  const primerEjercicio = banco.find(e => e.categoria === AppState.temaSeleccionado) || banco[0];
-  if (primerEjercicio) {
-    seleccionarEjercicio(primerEjercicio.id);
-  } else {
-    AppState.ejercicioActualId = null;
-    const container = document.getElementById('vista-ejercicio');
-    if (container) container.innerHTML = `<div class="p-8 text-center text-slate-400">Esta materia no contiene ejercicios aún.</div>`;
+  // Si no se especificó unidad, intentar abrir la del último acceso guardado
+  if (!unidadIdOpcional && AppState.progresoUsuario.__ultimoAcceso && AppState.progresoUsuario.__ultimoAcceso.unidadId) {
+    const lastU = AppState.progresoUsuario.__ultimoAcceso.unidadId;
+    if (unidades.some((u) => u.id === lastU)) {
+      AppState.temaSeleccionado = lastU;
+    }
   }
 
-  renderizarListaEjercicios();
-  actualizarEstadisticasGenerales();
+  const targetHash = `materia=${materiaId}&unidad=${AppState.temaSeleccionado}`;
+  if (window.location.hash !== `#${targetHash}`) {
+    window.location.hash = targetHash;
+  }
 
+  window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(false);
+  window.AuthUI.renderNavigation('subjects');
+
+  const vistaPlan = document.getElementById('vista-plan-unidad');
+  if (vistaPlan) vistaPlan.classList.remove('hidden');
+
+  actualizarUIHeaderMateria();
+  renderizarPlanUnidad();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function seleccionarUnidadEnPlan(unidadId) {
+  AppState.temaSeleccionado = unidadId;
+  const targetHash = `materia=${AppState.materiaSeleccionada}&unidad=${unidadId}`;
+  if (window.location.hash !== `#${targetHash}`) {
+    window.location.hash = targetHash;
+  }
+  renderizarPlanUnidad();
+}
+
+function renderizarPlanUnidad() {
+  const container = document.getElementById('vista-plan-unidad');
+  if (!container) return;
+
+  const materia = getMateriaConfig();
+  const unidades = materia.unidades || [];
+  const unidadActiva = unidades.find((u) => u.id === AppState.temaSeleccionado) || unidades[0];
+  const esc = window.escapeHtml || ((s) => String(s || ''));
+  const comision = window.AuthUI ? window.AuthUI.getComisionDeMateria(materia.id) : null;
+  const isStrict = window.SequenceEngine ? window.SequenceEngine.isStrictOrderForSubject(materia.id) : true;
+
+  if (!unidadActiva) {
+    container.innerHTML = `<div class="p-8 text-center text-slate-500 text-sm">Esta materia todavía no tiene unidades publicadas.</div>`;
+    return;
+  }
+
+  const sequence = window.SequenceEngine
+    ? window.SequenceEngine.getUnitSequenceWithStatus(materia.id, unidadActiva.id, AppState.progresoUsuario)
+    : [];
+
+  const totalItems = sequence.length;
+  const doneItems = sequence.filter((it) => it.status === 'done').length;
+  const unitPct = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
+
+  container.innerHTML = `
+    <div class="space-y-6">
+      <!-- Breadcrumb y contexto institucional -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <button type="button" onclick="volverAMaterias()" class="hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 transition-colors">
+              ${_uiIcon('back', 'w-3.5 h-3.5')}
+              <span>Inicio</span>
+            </button>
+            <span>/</span>
+            <span class="font-mono">${esc(materia.codigo)}</span>
+            ${comision ? `<span>·</span><span class="text-emerald-700 dark:text-emerald-400 font-medium">${esc(comision.name)}</span>` : ''}
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            ${esc(materia.nombre)}
+          </h1>
+        </div>
+
+        <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs self-start">
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs"
+          >
+            Plan de unidad
+          </button>
+          <button
+            type="button"
+            onclick="abrirVistaTeoria()"
+            class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium"
+          >
+            Compendio completo
+          </button>
+        </div>
+      </div>
+
+      <!-- Selector de unidades -->
+      <div class="flex flex-wrap gap-2">
+        ${unidades.map((u) => {
+          const active = u.id === unidadActiva.id;
+          return `
+            <button
+              type="button"
+              onclick="seleccionarUnidadEnPlan('${u.id}')"
+              class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                active
+                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+              }"
+            >
+              Unidad ${u.numero} · ${esc(u.titulo)}
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- Cabecera de unidad seleccionada -->
+      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">Unidad ${unidadActiva.numero}</span>
+              <span class="text-slate-300 dark:text-slate-700">·</span>
+              <span class="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                ${_uiIcon(isStrict ? 'lock' : 'check', 'w-3.5 h-3.5')}
+                <span>${isStrict ? 'Avance secuencial guiado (podés repasar lo ya completado)' : 'Navegación libre habilitada'}</span>
+              </span>
+            </div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-1">
+              ${esc(unidadActiva.tituloCompleto || unidadActiva.titulo)}
+            </h2>
+            ${unidadActiva.descripcion ? `<p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">${esc(unidadActiva.descripcion)}</p>` : ''}
+          </div>
+          <div class="text-left sm:text-right shrink-0">
+            <div class="text-sm font-mono font-bold text-slate-900 dark:text-white">${doneItems}/${totalItems}</div>
+            <div class="text-[11px] text-slate-500">elementos completados</div>
+          </div>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full bg-emerald-500 transition-all" style="width:${unitPct}%"></div>
+        </div>
+      </div>
+
+      <!-- Secuencia intercalada: Tarjeta Teórica -> Ejercicio -->
+      <div class="space-y-3">
+        ${sequence.length ? sequence.map((item, idx) => {
+          const isTheory = item.kind === 'theory';
+          const isDone = item.status === 'done';
+          const isCurrent = item.status === 'current';
+          const isLocked = item.status === 'locked';
+          const titleFormatted = formatearTextoConLatex(item.title || '');
+
+          let borderCls = 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+          if (isCurrent) {
+            borderCls = 'border-emerald-500/60 bg-white dark:bg-slate-900 ring-1 ring-emerald-500/20';
+          } else if (isLocked) {
+            borderCls = 'border-slate-200/80 dark:border-slate-800/70 bg-slate-50 dark:bg-slate-900/45 opacity-75';
+          }
+
+          let iconBox = '';
+          if (isDone) {
+            iconBox = `<span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">${_uiIcon('check', 'w-4 h-4')}</span>`;
+          } else if (isLocked) {
+            iconBox = `<span class="w-9 h-9 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">${_uiIcon('lock', 'w-4 h-4')}</span>`;
+          } else if (isTheory) {
+            iconBox = `<span class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">${_uiIcon('book', 'w-4 h-4')}</span>`;
+          } else {
+            iconBox = `<span class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">${_uiIcon('play', 'w-4 h-4')}</span>`;
+          }
+
+          return `
+            <div
+              ${!isLocked ? `onclick="abrirItemSecuencia('${materia.id}', '${unidadActiva.id}', '${item.id}')"` : ''}
+              class="p-4 sm:p-5 rounded-xl border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${borderCls} ${!isLocked ? 'cursor-pointer hover:border-emerald-500/70' : 'cursor-not-allowed'}"
+            >
+              <div class="flex items-start gap-3.5 min-w-0">
+                ${iconBox}
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-mono text-slate-400">${idx + 1}.</span>
+                    <span class="px-2 py-0.5 rounded-md font-medium ${
+                      isTheory
+                        ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    }">
+                      ${esc(item.codeLabel)}
+                    </span>
+                    ${isCurrent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium text-[11px]">Siguiente paso</span>' : ''}
+                    ${isDone ? '<span class="text-emerald-600 dark:text-emerald-400 font-medium text-[11px]">Completado · Acceso abierto</span>' : ''}
+                    ${!isTheory && item.dificultad ? `<span class="text-slate-400 font-mono text-[11px]">${esc(item.dificultad)} · ${item.totalPasos} pasos</span>` : ''}
+                  </div>
+
+                  <h3 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-white leading-snug">
+                    ${titleFormatted}
+                  </h3>
+
+                  ${isLocked && item.requiresLabel ? `
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                      Completá "${esc(item.requiresLabel)}" para habilitar este contenido.
+                    </p>
+                  ` : (item.subtitle ? `
+                    <p class="text-xs text-slate-500 dark:text-slate-400">${esc(item.subtitle)}</p>
+                  ` : '')}
+                </div>
+              </div>
+
+              <div class="shrink-0 self-end sm:self-center">
+                ${isLocked ? `
+                  <span class="inline-flex items-center gap-1.5 text-xs text-slate-400 font-medium px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+                    ${_uiIcon('lock', 'w-3.5 h-3.5')}
+                    <span>Bloqueado</span>
+                  </span>
+                ` : `
+                  <span class="q-btn ${isCurrent ? 'q-btn-primary' : 'q-btn-secondary'} text-xs py-1.5 px-3.5">
+                    <span>${isDone ? 'Repasar' : (isTheory ? 'Leer teoría' : 'Resolver')}</span>
+                    ${_uiIcon('arrowRight', 'w-3.5 h-3.5')}
+                  </span>
+                `}
+              </div>
+            </div>
+          `;
+        }).join('') : `
+          <div class="p-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500">
+            Esta unidad todavía no tiene elementos cargados.
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function volverAlPlanDeUnidad() {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) {
+    if (window.AuthUI) window.AuthUI.renderAuthView();
+    return;
+  }
+  AppState.vistaActual = 'plan-unidad';
+  AppState.tarjetaTeoricaActual = null;
+  toggleListaEjerciciosMovil(false);
+
+  window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(false);
+  window.AuthUI.renderNavigation('subjects');
+
+  const vistaPlan = document.getElementById('vista-plan-unidad');
+  if (vistaPlan) vistaPlan.classList.remove('hidden');
+
+  const targetHash = `materia=${AppState.materiaSeleccionada}&unidad=${AppState.temaSeleccionado}`;
+  if (window.location.hash !== `#${targetHash}`) {
+    window.location.hash = targetHash;
+  }
+
+  renderizarPlanUnidad();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function abrirItemSecuencia(materiaId, unidadId, itemId) {
+  if (!window.AuthUI || !window.AuthUI.currentProfile) return;
+  if (AppState.materiaSeleccionada !== materiaId) {
+    AppState.materiaSeleccionada = materiaId;
+    await cargarProgreso();
+  }
+  AppState.temaSeleccionado = unidadId;
+
+  const sequence = window.SequenceEngine
+    ? window.SequenceEngine.getUnitSequenceWithStatus(materiaId, unidadId, AppState.progresoUsuario)
+    : [];
+  const item = sequence.find((it) => it.id === itemId);
+  if (!item) return;
+
+  if (!item.accessible) {
+    if (window.GamificationUI) {
+      window.GamificationUI.showToast({
+        iconName: 'lock',
+        title: 'Contenido secuencial bloqueado',
+        subtitle: item.requiresLabel
+          ? `Completá primero "${item.requiresLabel}".`
+          : 'Completá el paso previo del recorrido.',
+        tone: 'amber'
+      });
+    }
+    return;
+  }
+
+  if (window.SequenceEngine) {
+    AppState.progresoUsuario = window.SequenceEngine.saveLastAccess(AppState.progresoUsuario, {
+      unidadId,
+      itemId: item.id,
+      kind: item.kind,
+      title: item.title,
+      codeLabel: item.codeLabel
+    });
+    guardarProgreso();
+  }
+
+  if (item.kind === 'theory') {
+    abrirTarjetaTeorica(item);
+    return;
+  }
+
+  // Modo Enfoque de Ejercicio
+  AppState.vistaActual = 'ejercicios';
+  window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(true);
+
+  const vistaEj = document.getElementById('vista-materia-ejercicios');
+  if (vistaEj) vistaEj.classList.remove('hidden');
+
+  actualizarUIHeaderMateria();
+  renderizarFiltrosUnidades();
+  seleccionarEjercicio(item.ejercicioId);
+  actualizarEstadisticasGenerales();
   if (window.GamificationUI) {
     window.GamificationUI.renderRescueBannerEnEjercicio();
   }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function abrirTarjetaTeorica(item) {
+  const container = document.getElementById('vista-tarjeta-teorica');
+  if (!container || !item) return;
+
+  AppState.vistaActual = 'tarjeta-teorica';
+  AppState.tarjetaTeoricaActual = item;
+  window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(true);
+  container.classList.remove('hidden');
+
+  const materia = getMateriaConfig();
+  const unidad = (materia.unidades || []).find((u) => u.id === AppState.temaSeleccionado) || { numero: 1, titulo: '' };
+  const esc = window.escapeHtml || ((s) => String(s || ''));
+  const titleHtml = formatearTextoConLatex(item.title || '');
+  const contentHtml = formatearTextoConLatex(item.contentHtml || '');
+
+  container.innerHTML = `
+    <div class="max-w-3xl mx-auto pb-28 space-y-6 animate-fade-in">
+      <!-- Barra superior Focus Mode -->
+      <div class="flex items-center justify-between gap-3 py-2 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onclick="volverAlPlanDeUnidad()"
+            title="Volver al plan de unidad"
+            class="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white shrink-0"
+          >
+            ${_uiIcon('close', 'w-4 h-4')}
+          </button>
+          <div class="min-w-0">
+            <div class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              ${esc(materia.nombre)} · Unidad ${unidad.numero}
+            </div>
+            <div class="text-xs font-semibold text-sky-700 dark:text-sky-400">
+              ${esc(item.codeLabel || 'Teoría previa')}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onclick="abrirVistaTeoria()"
+          class="q-btn q-btn-secondary py-1.5 px-3 text-xs shrink-0"
+        >
+          ${_uiIcon('file', 'w-3.5 h-3.5')}
+          <span>Compendio completo</span>
+        </button>
+      </div>
+
+      <!-- Tarjeta Teórica -->
+      <article class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
+          ${_uiIcon('book', 'w-3.5 h-3.5')}
+          <span>Conceptos necesarios antes de practicar</span>
+        </div>
+
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+          ${titleHtml}
+        </h1>
+
+        <div class="teoria-rich-content text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-3">
+          ${contentHtml}
+        </div>
+      </article>
+    </div>
+
+    <!-- Barra inferior fija de confirmación -->
+    <div class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-4 py-3.5">
+      <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onclick="volverAlPlanDeUnidad()" class="q-btn q-btn-secondary text-xs">
+          Volver a la unidad
+        </button>
+        <button type="button" onclick="completarTarjetaTeorica()" class="q-btn q-btn-primary text-xs sm:text-sm">
+          <span>${item.linkedExerciseId ? 'Marcar como leído y pasar a la práctica' : 'Marcar como leído'}</span>
+          ${_uiIcon('arrowRight', 'w-4 h-4')}
+        </button>
+      </div>
+    </div>
+  `;
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function completarTarjetaTeorica() {
+  const item = AppState.tarjetaTeoricaActual;
+  if (!item) {
+    volverAlPlanDeUnidad();
+    return;
+  }
+
+  if (window.SequenceEngine) {
+    AppState.progresoUsuario = window.SequenceEngine.markTheoryRead(AppState.progresoUsuario, item.id);
+    guardarProgreso();
+  }
+
+  if (item.linkedExerciseId) {
+    const seq = window.SequenceEngine
+      ? window.SequenceEngine.getUnitSequenceWithStatus(
+          AppState.materiaSeleccionada,
+          AppState.temaSeleccionado,
+          AppState.progresoUsuario
+        )
+      : [];
+    const nextItem = seq.find((it) => it.kind === 'exercise' && it.ejercicioId === item.linkedExerciseId);
+    if (nextItem) {
+      abrirItemSecuencia(AppState.materiaSeleccionada, AppState.temaSeleccionado, nextItem.id);
+      return;
+    }
+  }
+
+  volverAlPlanDeUnidad();
+}
+
+function repasarTeoriaDesdeEjercicio() {
+  const banco = getBancoEjerciciosActual();
+  const ej = banco.find((e) => e.id === AppState.ejercicioActualId);
+  if (!ej || !window.SequenceEngine) {
+    abrirVistaTeoria();
+    return;
+  }
+  const seq = window.SequenceEngine.getUnitSequenceWithStatus(
+    AppState.materiaSeleccionada,
+    ej.categoria || AppState.temaSeleccionado,
+    AppState.progresoUsuario
+  );
+  const linkedTheory = seq.find((it) => it.kind === 'theory' && it.linkedExerciseId === ej.id);
+  if (linkedTheory) {
+    abrirTarjetaTeorica(linkedTheory);
+    return;
+  }
+  abrirVistaTeoria();
 }
 
 // Abrir directo el compendio teórico de una materia desde el portal
@@ -593,14 +1049,15 @@ async function abrirTeoriaDeMateria(materiaId) {
   }
 }
 
-// Volver al portal principal de selección de materias
-function volverAMaterias() {
+// Volver al Inicio principal de la plataforma
+function volverAMaterias(opts = {}) {
   if (!window.AuthUI || !window.AuthUI.currentProfile) {
     if (window.AuthUI) window.AuthUI.renderAuthView();
     return;
   }
 
   AppState.vistaActual = 'materias';
+  AppState.tarjetaTeoricaActual = null;
   toggleListaEjerciciosMovil(false);
 
   if (window.location.hash !== '#materias') {
@@ -608,42 +1065,22 @@ function volverAMaterias() {
   }
 
   window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(false);
+  window.AuthUI.renderNavigation(opts && opts.navTab ? opts.navTab : 'home');
+
   const vistaSeleccion = document.getElementById('vista-seleccion-materias');
   if (vistaSeleccion) vistaSeleccion.classList.remove('hidden');
 
-  const btnVolver = document.getElementById('header-btn-volver-materias');
-  const infoMateria = document.getElementById('header-info-materia');
-  const statsContainer = document.getElementById('header-stats-container');
-  const btnReiniciar = document.getElementById('btn-reiniciar-progreso');
-  const btnRepasoTeoria = document.getElementById('btn-repaso-teoria');
-  const taglinePortal = document.getElementById('header-portal-tagline');
-
-  if (btnVolver) {
-    btnVolver.classList.add('hidden');
-    btnVolver.classList.remove('flex');
-  }
-  if (infoMateria) {
-    infoMateria.classList.add('hidden');
-    infoMateria.classList.remove('flex');
-  }
-  if (statsContainer) {
-    statsContainer.className = 'hidden flex-col items-end';
-  }
-  if (btnReiniciar) {
-    btnReiniciar.className = 'hidden';
-  }
-  if (btnRepasoTeoria) {
-    btnRepasoTeoria.classList.add('hidden');
-    btnRepasoTeoria.classList.remove('flex');
-  }
-  if (taglinePortal) {
-    taglinePortal.classList.add('hidden', 'sm:flex');
-    taglinePortal.classList.remove('flex');
-  }
-
-  document.title = 'Qbik - Cátedra Interactiva de Ingeniería';
-
+  document.title = 'Qbik · Cátedra Electrónica UNLaM';
   renderizarGridMaterias();
+
+  if (opts && opts.scrollToGrid) {
+    const grid = document.getElementById('grid-materias-cards');
+    if (grid) {
+      grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -658,38 +1095,18 @@ function abrirVistaTeoria(skipScrollTop = false) {
   toggleListaEjerciciosMovil(false);
 
   window.AuthUI.ocultarTodasLasVistas();
+  window.AuthUI.setFocusMode(false);
+  window.AuthUI.renderNavigation('subjects');
+
   const vistaTeoria = document.getElementById('vista-compendio-teoria');
   if (vistaTeoria) vistaTeoria.classList.remove('hidden');
-
-  // Asegurar que la barra superior muestre el contexto de la materia
-  const btnVolver = document.getElementById('header-btn-volver-materias');
-  const infoMateria = document.getElementById('header-info-materia');
-  const btnRepasoTeoria = document.getElementById('btn-repaso-teoria');
-  const taglinePortal = document.getElementById('header-portal-tagline');
-
-  if (btnVolver) {
-    btnVolver.classList.remove('hidden');
-    btnVolver.classList.add('flex');
-  }
-  if (infoMateria) {
-    infoMateria.classList.remove('hidden');
-    infoMateria.classList.add('flex');
-  }
-  if (btnRepasoTeoria) {
-    btnRepasoTeoria.classList.remove('hidden');
-    btnRepasoTeoria.classList.add('flex');
-  }
-  if (taglinePortal) {
-    taglinePortal.classList.add('hidden');
-    taglinePortal.classList.remove('flex', 'sm:flex');
-  }
 
   const materia = getMateriaConfig();
   const tituloEl = document.getElementById('teoria-materia-titulo');
   const subtituloEl = document.getElementById('teoria-materia-subtitulo');
 
   if (tituloEl) {
-    tituloEl.innerHTML = `<span>📖</span><span>${materia.nombre} - Compendio Teórico y Formularios</span>`;
+    tituloEl.innerHTML = `${_uiIcon('book', 'w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0')} <span>${materia.nombre} — Compendio teórico</span>`;
   }
   if (subtituloEl) {
     subtituloEl.innerText = `${materia.tituloCompleto || materia.nombre} · ${materia.subtitulo || ''}`;
@@ -706,33 +1123,23 @@ function abrirCompendioTeoria() {
   abrirVistaTeoria();
 }
 
-// Volver desde el compendio teórico al entorno de ejercicios de la materia
+// Volver desde el compendio teórico al recorrido de la materia
 function volverAEjercicios() {
-  if (!window.AuthUI || !window.AuthUI.currentProfile) {
-    if (window.AuthUI) window.AuthUI.renderAuthView();
-    return;
-  }
-  window.AuthUI.ocultarTodasLasVistas();
-  const vistaMateria = document.getElementById('vista-materia-ejercicios');
-  if (vistaMateria) vistaMateria.classList.remove('hidden');
-
-  AppState.vistaActual = 'ejercicios';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  volverAlPlanDeUnidad();
 }
 
 // Lanzar cuadro de diálogo de impresión para generar PDF del compendio
 function imprimirCompendioPDF() {
-  // Asegura que las fórmulas matemáticas estén completamente renderizadas
   window.print();
 }
 
-// Filtrar ejercicios de una unidad específica y cambiar a la vista de ejercicios
+// Filtrar ejercicios de una unidad específica y abrir el plan de esa unidad
 function filtrarUnidad(unidadId) {
-  cambiarTema(unidadId);
-  volverAEjercicios();
+  seleccionarUnidadEnPlan(unidadId);
+  volverAlPlanDeUnidad();
 }
 
-// Navegar directamente a una sección teórica específica de cualquier materia (referencias cruzadas entre materias)
+// Navegar directamente a una sección teórica específica de cualquier materia
 async function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
   if (!window.AuthUI || !window.AuthUI.currentProfile) {
     if (window.AuthUI) window.AuthUI.renderAuthView();
@@ -741,7 +1148,7 @@ async function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
   if (!window.AuthUI.tieneAccesoAMateria(materiaId)) {
     if (window.GamificationUI) {
       window.GamificationUI.showToast({
-        icon: '🔒',
+        iconName: 'lock',
         title: 'Materia no habilitada',
         subtitle: 'No tenés acceso a esta asignatura.',
         tone: 'rose'
@@ -758,11 +1165,8 @@ async function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
     }
     await cargarProgreso();
     actualizarUIHeaderMateria();
-    renderizarFiltrosUnidades();
-    renderizarListaEjercicios();
   }
-  
-  // Abrir y renderizar el compendio teórico de esa materia evitando saltar arriba
+
   abrirVistaTeoria(true);
 
   // Scroll suave al elemento objetivo con compensación del header fijo (h-16 = 64px + margen)
@@ -1195,36 +1599,37 @@ function renderizarListaEjercicios() {
   // Determinar qué unidades mostrar
   const unidadesAMostrar = AppState.temaSeleccionado === 'todos'
     ? unidades
-    : unidades.filter(u => u.id === AppState.temaSeleccionado);
+    : unidades.filter((u) => u.id === AppState.temaSeleccionado);
 
   let htmlTotal = '';
   let totalEjerciciosCoincidentes = 0;
 
-  unidadesAMostrar.forEach(unidad => {
-    // Filtrar ejercicios de esta unidad
-    let ejerciciosDeUnidad = banco.filter(ej => ej.categoria === unidad.id);
+  unidadesAMostrar.forEach((unidad) => {
+    const seq = window.SequenceEngine
+      ? window.SequenceEngine.getUnitSequenceWithStatus(materia.id, unidad.id, AppState.progresoUsuario)
+      : [];
+    const exStatusMap = {};
+    seq.forEach((it) => {
+      if (it.kind === 'exercise') exStatusMap[it.ejercicioId] = it;
+    });
 
-    // Si hay búsqueda por texto:
+    let ejerciciosDeUnidad = banco.filter((ej) => ej.categoria === unidad.id);
     if (AppState.textoBusqueda) {
       const q = AppState.textoBusqueda;
-      ejerciciosDeUnidad = ejerciciosDeUnidad.filter(ej => {
-        return ej.titulo.toLowerCase().includes(q) ||
-               ej.enunciado.toLowerCase().includes(q) ||
-               ej.dificultad.toLowerCase().includes(q) ||
-               ej.id.toLowerCase().includes(q);
-      });
+      ejerciciosDeUnidad = ejerciciosDeUnidad.filter((ej) =>
+        ej.titulo.toLowerCase().includes(q) ||
+        ej.enunciado.toLowerCase().includes(q) ||
+        ej.dificultad.toLowerCase().includes(q) ||
+        ej.id.toLowerCase().includes(q)
+      );
     }
 
-    if (ejerciciosDeUnidad.length === 0) {
-      if (AppState.textoBusqueda) return;
-    }
-
+    if (ejerciciosDeUnidad.length === 0 && AppState.textoBusqueda) return;
     totalEjerciciosCoincidentes += ejerciciosDeUnidad.length;
 
-    // Calcular progreso de esta unidad
-    const totalEjerciciosUnidad = banco.filter(ej => ej.categoria === unidad.id).length;
+    const totalEjerciciosUnidad = banco.filter((ej) => ej.categoria === unidad.id).length;
     let completadosUnidad = 0;
-    banco.filter(ej => ej.categoria === unidad.id).forEach(ej => {
+    banco.filter((ej) => ej.categoria === unidad.id).forEach((ej) => {
       const prog = AppState.progresoUsuario[ej.id];
       if (prog && prog.pasosCompletados && prog.pasosCompletados.length === ej.pasos.length) {
         completadosUnidad++;
@@ -1232,28 +1637,22 @@ function renderizarListaEjercicios() {
     });
 
     const estaColapsada = !!AppState.unidadesColapsadas[unidad.id];
-    const porcentajeUnidad = totalEjerciciosUnidad > 0 ? Math.round((completadosUnidad / totalEjerciciosUnidad) * 100) : 0;
 
-    // Encabezado de la unidad
     htmlTotal += `
-      <div class="mb-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-        <div 
+      <div class="mb-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div
           onclick="toggleColapsoUnidad('${unidad.id}')"
-          class="p-2.5 bg-slate-100 hover:bg-slate-200/70 dark:bg-slate-850 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between border-b border-slate-200 dark:border-slate-800 transition-colors select-none"
+          class="p-2.5 bg-slate-100 hover:bg-slate-200/70 dark:bg-slate-800/70 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between border-b border-slate-200 dark:border-slate-800 transition-colors select-none"
         >
-          <div class="flex items-center gap-2">
-            <span class="text-sm">${unidad.icono}</span>
-            <span class="font-semibold text-xs text-slate-800 dark:text-slate-200 tracking-wide uppercase">
-              ${unidad.titulo}
-            </span>
-          </div>
+          <span class="font-semibold text-xs text-slate-800 dark:text-slate-200">
+            Unidad ${unidad.numero} · ${unidad.titulo}
+          </span>
           <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono">
             <span>${completadosUnidad}/${totalEjerciciosUnidad}</span>
-            <span>${estaColapsada ? '▼' : '▲'}</span>
+            ${_uiIcon(estaColapsada ? 'chevronDown' : 'chevronRight', 'w-3.5 h-3.5')}
           </div>
         </div>
 
-        <!-- Lista de tarjetas de ejercicios de esta unidad -->
         <div class="p-1.5 space-y-1 ${estaColapsada ? 'hidden' : 'block'}">
           ${ejerciciosDeUnidad.map((ej, idx) => {
             const esSeleccionado = ej.id === AppState.ejercicioActualId;
@@ -1261,25 +1660,30 @@ function renderizarListaEjercicios() {
             const completado = datosProgreso.pasosCompletados.length === ej.pasos.length;
             const pasosHechos = datosProgreso.pasosCompletados.length;
             const totalPasos = ej.pasos.length;
-
+            const seqItem = exStatusMap[ej.id];
+            const locked = seqItem ? !seqItem.accessible : false;
             const numeroItem = `${unidad.numero}.${idx + 1}`;
 
             return `
-              <div 
-                onclick="seleccionarEjercicio('${ej.id}')"
-                class="exercise-item cursor-pointer p-2 rounded-lg border transition-colors ${
-                  esSeleccionado 
-                    ? 'bg-slate-200 dark:bg-slate-800 border-slate-400 dark:border-slate-600 text-slate-950 dark:text-white font-medium' 
-                    : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-850 border-slate-200/80 dark:border-slate-850 hover:border-slate-300 dark:hover:border-slate-800 text-slate-700 dark:text-slate-300'
+              <div
+                ${!locked ? `onclick="seleccionarEjercicio('${ej.id}')"` : ''}
+                class="exercise-item p-2.5 rounded-lg border transition-colors ${
+                  locked
+                    ? 'opacity-60 cursor-not-allowed bg-slate-100/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                    : esSeleccionado
+                    ? 'cursor-pointer bg-emerald-500/10 border-emerald-500/40 text-slate-950 dark:text-white font-medium'
+                    : 'cursor-pointer bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                 }"
               >
                 <div class="flex items-center justify-between gap-2 mb-0.5">
-                  <span class="font-mono text-xs font-semibold ${esSeleccionado ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}">
+                  <span class="font-mono text-xs font-semibold ${esSeleccionado ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}">
                     Ej. ${numeroItem}
                   </span>
-                  ${completado 
-                    ? '<span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">✓</span>' 
-                    : `<span class="text-[10px] text-slate-400 dark:text-slate-500 font-mono">${pasosHechos}/${totalPasos}</span>`
+                  ${locked
+                    ? `<span class="text-slate-400">${_uiIcon('lock', 'w-3.5 h-3.5')}</span>`
+                    : (completado
+                      ? `<span class="text-emerald-600 dark:text-emerald-400">${_uiIcon('check', 'w-3.5 h-3.5')}</span>`
+                      : `<span class="text-[10px] text-slate-400 font-mono">${pasosHechos}/${totalPasos}</span>`)
                   }
                 </div>
                 <h5 class="text-xs text-slate-800 dark:text-slate-200 line-clamp-1 font-normal">
@@ -1305,25 +1709,22 @@ function renderizarListaEjercicios() {
 function seleccionarEjercicio(id) {
   AppState.ejercicioActualId = id;
   AppState.teoriaAbierta = false;
-  AppState.solucionReveladaPorPaso = {}; // Limpia las soluciones para que no queden abiertas al pasar a otro ejercicio
+  AppState.solucionReveladaPorPaso = {};
+  AppState.feedbackPasoActual = null;
 
   const banco = getBancoEjerciciosActual();
   const ejercicio = banco.find(e => e.id === id);
   if (!ejercicio) return;
 
   const datosProgreso = AppState.progresoUsuario[id] || { pasosCompletados: [] };
-  
-  // Posicionarse en el primer paso que no esté completado aún
+
   let primerPasoIncompleto = ejercicio.pasos.findIndex(p => !datosProgreso.pasosCompletados.includes(p.id));
   if (primerPasoIncompleto === -1) {
     primerPasoIncompleto = 0;
   }
   AppState.pasoActualIndex = primerPasoIncompleto;
-
-  // Asegurar que la unidad del ejercicio seleccionado no esté colapsada
   AppState.unidadesColapsadas[ejercicio.categoria] = false;
 
-  // Actualizar etiqueta en barra de navegación móvil
   const labelMovil = document.getElementById('label-ejercicio-movil');
   if (labelMovil) {
     const materia = getMateriaConfig();
@@ -1334,7 +1735,6 @@ function seleccionarEjercicio(id) {
     labelMovil.innerText = `Ej. ${numUnidad}.${indexEnUnidad} - ${tituloPlano.slice(0, 24)}...`;
   }
 
-  // Cerrar cajón móvil si estaba abierto
   if (AppState.listaEjerciciosMovilAbierta) {
     toggleListaEjerciciosMovil(false);
   }
@@ -1343,7 +1743,7 @@ function seleccionarEjercicio(id) {
   renderizarDetalleEjercicio();
 }
 
-// Renderizar el contenido completo del ejercicio actual
+// Renderizar el ejercicio en Focus Mode Split View + Sticky Validation Footer
 function renderizarDetalleEjercicio() {
   const banco = getBancoEjerciciosActual();
   const ejercicio = banco.find(e => e.id === AppState.ejercicioActualId);
@@ -1359,196 +1759,275 @@ function renderizarDetalleEjercicio() {
 
   const clavePaso = `${ejercicio.id}_${pasoActual.id}`;
   const pistasUsadas = AppState.pistasReveladasPorPaso[clavePaso] || 0;
-  // Solo se muestra si el usuario lo pidió en esta vista o acaba de resolverlo (no permanentemente)
   const solucionRevelada = !!AppState.solucionReveladaPorPaso[clavePaso];
 
   const configUnidad = (materia.unidades || []).find(u => u.id === ejercicio.categoria) || {
     numero: 1,
-    titulo: 'Unidad de Estudio',
-    icono: '📘'
+    titulo: 'Unidad de Estudio'
   };
   const indiceEnUnidad = banco.filter(e => e.categoria === ejercicio.categoria).findIndex(e => e.id === ejercicio.id);
   const numeroEjercicio = `${configUnidad.numero}.${indiceEnUnidad !== -1 ? indiceEnUnidad + 1 : 1}`;
+  const datosArray = Array.isArray(ejercicio.datos)
+    ? ejercicio.datos
+    : Object.entries(ejercicio.datos || {}).map(([clave, valor]) => ({ clave, valor }));
 
-  const datosArray = (Array.isArray(ejercicio.datos) ? ejercicio.datos : Object.entries(ejercicio.datos || {}).map(([clave, valor]) => ({ clave, valor })));
+  const esc = window.escapeHtml || ((s) => String(s || ''));
+  const fb = AppState.feedbackPasoActual;
+
+  let footerBg = 'bg-white/95 dark:bg-slate-950/95 border-slate-200 dark:border-slate-800';
+  let feedbackText = '<span class="text-xs text-slate-500 dark:text-slate-400">Ingresá el resultado numérico del paso y presioná Comprobar.</span>';
+  if (fb && fb.tone === 'success') {
+    footerBg = 'bg-emerald-50/95 dark:bg-emerald-950/80 border-emerald-500/35';
+    feedbackText = `<div class="text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-300 flex items-center gap-2">${_uiIcon('check', 'w-4 h-4 shrink-0')}<span>${fb.html}</span></div>`;
+  } else if (fb && fb.tone === 'error') {
+    footerBg = 'bg-rose-50/95 dark:bg-rose-950/80 border-rose-500/35';
+    feedbackText = `<div class="text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300 flex items-center gap-2">${_uiIcon('alert', 'w-4 h-4 shrink-0')}<span>${fb.html}</span></div>`;
+  } else if (fb && fb.tone === 'warn') {
+    footerBg = 'bg-amber-50/95 dark:bg-amber-950/80 border-amber-500/35';
+    feedbackText = `<div class="text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300 flex items-center gap-2">${_uiIcon('alert', 'w-4 h-4 shrink-0')}<span>${fb.html}</span></div>`;
+  } else if (yaCompletadoEstePaso) {
+    footerBg = 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-500/30';
+    feedbackText = `<div class="text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-300 flex items-center gap-2">${_uiIcon('check', 'w-4 h-4 shrink-0')}<span>Paso validado correctamente.</span></div>`;
+  }
 
   container.innerHTML = `
-    <div class="animate-fade-in space-y-5">
-      <!-- Encabezado sutil sin cajas -->
-      <div>
-        <div class="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400 mb-1.5">
-          <span>Problema ${numeroEjercicio} · ${ejercicio.dificultad}</span>
-          <div class="flex items-center gap-3">
-            ${ejercicioCompletado ? '<span class="text-emerald-600 dark:text-emerald-400 font-medium">✓ Resuelto</span>' : ''}
-            ${ejercicio.teoria ? `
-              <button onclick="toggleTeoria()" class="hover:text-slate-800 dark:hover:text-slate-200 transition-colors">
-                Conceptos ${AppState.teoriaAbierta ? '▲' : '▼'}
+    <div class="max-w-6xl mx-auto pb-28 space-y-5 animate-fade-in">
+      <!-- Barra superior de Focus Mode -->
+      <div class="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onclick="volverAlPlanDeUnidad()"
+            title="Volver al plan de unidad"
+            class="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white shrink-0"
+          >
+            ${_uiIcon('close', 'w-4 h-4')}
+          </button>
+          <div class="min-w-0">
+            <div class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              ${esc(materia.nombre)} · Unidad ${configUnidad.numero}
+            </div>
+            <div class="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200">
+              Problema ${numeroEjercicio} · ${esc(ejercicio.dificultad || '')}
+              ${ejercicioCompletado ? '<span class="ml-2 text-emerald-600 dark:text-emerald-400">· Resuelto</span>' : ''}
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra segmentada de pasos -->
+        <div class="flex items-center gap-1.5 flex-1 max-w-xs px-2">
+          ${ejercicio.pasos.map((p, idx) => {
+            const pasoCompletado = datosProgreso.pasosCompletados.includes(p.id);
+            const esActivo = idx === AppState.pasoActualIndex;
+            return `
+              <button
+                type="button"
+                onclick="cambiarPaso(${idx})"
+                title="Paso ${idx + 1}"
+                class="h-2 flex-1 rounded-full transition-colors ${
+                  pasoCompletado
+                    ? 'bg-emerald-500'
+                    : esActivo
+                    ? 'bg-sky-500'
+                    : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700'
+                }"
+              ></button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onclick="repasarTeoriaDesdeEjercicio()"
+            class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+          >
+            ${_uiIcon('book', 'w-3.5 h-3.5')}
+            <span class="hidden sm:inline">Repasar teoría</span>
+          </button>
+          <button
+            type="button"
+            onclick="toggleListaEjerciciosMovil()"
+            class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+          >
+            <span>Índice</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Banner de rescate si corresponde -->
+      <div id="gamification-rescue-exercise-banner" class="hidden"></div>
+
+      <!-- Split View: Enunciado + Circuito vs Consigna activa -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Columna izquierda -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              ${formatearTextoConLatex(ejercicio.titulo)}
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              ${formatearTextoConLatex(ejercicio.enunciado)}
+            </p>
+          </div>
+
+          ${ejercicio.circuitoSvg ? `
+            <div class="p-4 rounded-2xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-x-auto shadow-xs">
+              ${ejercicio.circuitoSvg}
+            </div>
+          ` : ''}
+
+          ${datosArray.length > 0 ? `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2.5">Datos del circuito</div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+                ${datosArray.map(d => `
+                  <div class="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <span class="text-slate-500 dark:text-slate-400">${renderLatex(d.clave)} = </span>
+                    <span class="text-slate-900 dark:text-white font-semibold">${formatearTextoConLatex(d.valor)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Columna derecha -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center justify-between text-xs font-mono">
+              <span class="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                Paso ${AppState.pasoActualIndex + 1} de ${totalPasos}
+              </span>
+              <div class="flex items-center gap-1">
+                ${ejercicio.pasos.map((p, idx) => {
+                  const done = datosProgreso.pasosCompletados.includes(p.id);
+                  const active = idx === AppState.pasoActualIndex;
+                  return `
+                    <button
+                      type="button"
+                      onclick="cambiarPaso(${idx})"
+                      class="w-7 h-7 rounded-lg text-xs font-mono transition-colors ${
+                        active
+                          ? 'bg-emerald-600 text-white font-bold'
+                          : done
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                      }"
+                    >
+                      ${idx + 1}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <h2 class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-snug">
+              ${formatearTextoConLatex(pasoActual.pregunta)}
+            </h2>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Tu respuesta numérica</label>
+              <div class="relative">
+                <input
+                  type="text"
+                  id="input-respuesta"
+                  inputmode="decimal"
+                  enterkeyhint="done"
+                  autocomplete="off"
+                  placeholder="Ej: 12.5"
+                  value="${yaCompletadoEstePaso ? (pasoActual.valorEsperado !== undefined ? pasoActual.valorEsperado : pasoActual.solucion) : ''}"
+                  ${yaCompletadoEstePaso ? 'disabled' : ''}
+                  onkeypress="if(event.key === 'Enter') verificarRespuesta('${pasoActual.id}')"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-emerald-500 rounded-xl pl-4 pr-16 py-3 text-slate-900 dark:text-white font-mono text-base focus:outline-none transition-colors"
+                />
+                <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 font-mono text-sm">
+                  ${pasoActual.unidad}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 text-xs pt-1 text-slate-600 dark:text-slate-400">
+              ${pistasUsadas < pasoActual.pistas.length && !yaCompletadoEstePaso ? `
+                <button
+                  type="button"
+                  onclick="revelarSiguientePista('${ejercicio.id}', '${pasoActual.id}')"
+                  class="text-amber-600 dark:text-amber-400 hover:underline font-medium inline-flex items-center gap-1.5"
+                >
+                  ${_uiIcon('bulb', 'w-3.5 h-3.5')}
+                  <span>Pedir pista (${pistasUsadas + 1}/${pasoActual.pistas.length})</span>
+                </button>
+              ` : (pasoActual.pistas.length > 0 ? `<span class="text-slate-400 font-mono">${pistasUsadas}/${pasoActual.pistas.length} pistas usadas</span>` : '')}
+
+              <button
+                type="button"
+                onclick="${solucionRevelada ? `ocultarSolucionPaso('${ejercicio.id}', '${pasoActual.id}')` : `revelarSolucionPaso('${ejercicio.id}', '${pasoActual.id}', ${yaCompletadoEstePaso})`}"
+                class="hover:text-slate-950 dark:hover:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+              >
+                ${_uiIcon('eye', 'w-3.5 h-3.5')}
+                <span>${solucionRevelada ? 'Ocultar desarrollo' : (yaCompletadoEstePaso ? 'Ver desarrollo analítico' : 'Ver resolución guiada')}</span>
               </button>
+            </div>
+
+            ${pistasUsadas > 0 ? `
+              <div class="space-y-2 pt-1">
+                ${pasoActual.pistas.slice(0, pistasUsadas).map((pista, idx) => `
+                  <div class="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border-l-2 border-amber-500 pl-3 py-2 leading-relaxed rounded-r-lg">
+                    <span class="text-amber-700 dark:text-amber-400 font-mono block mb-0.5">Pista ${idx + 1}</span>
+                    ${formatearTextoConLatex(pista)}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            ${solucionRevelada ? `
+              <div class="text-xs text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-950 border-l-2 border-slate-500 pl-3 py-2.5 leading-relaxed rounded-r-lg">
+                <span class="text-slate-500 dark:text-slate-400 font-mono text-[11px] block mb-1">Desarrollo analítico</span>
+                ${formatearTextoConLatex(pasoActual.explicacionPaso || pasoActual.explicacion)}
+              </div>
             ` : ''}
           </div>
         </div>
-
-        <h2 class="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
-          ${formatearTextoConLatex(ejercicio.titulo)}
-        </h2>
-
-        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-          ${formatearTextoConLatex(ejercicio.enunciado)}
-        </p>
-
-        ${ejercicio.teoria ? `
-          <div id="panel-teoria" class="${AppState.teoriaAbierta ? 'block' : 'hidden'} mt-3 p-3 bg-slate-100 dark:bg-slate-900/60 border-l-2 border-blue-500 text-xs text-slate-700 dark:text-slate-300 leading-relaxed rounded-r">
-            ${formatearTextoConLatex(ejercicio.teoria)}
-          </div>
-        ` : ''}
       </div>
 
-      <!-- Esquema del circuito centrado con parámetros en línea -->
-      <div class="space-y-2.5">
-        <div class="bg-white rounded-lg p-3 max-w-full overflow-x-auto border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-center">
-          ${ejercicio.circuitoSvg}
-        </div>
-        <!-- Parámetros en una línea limpia, sin recuadros pesados -->
-        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-mono text-slate-600 dark:text-slate-300">
-          ${datosArray.map(d => `
-            <span class="inline-flex items-center gap-1">
-              <span class="text-slate-500 dark:text-slate-400">${renderLatex(d.clave)} =</span>
-              <span class="text-slate-900 dark:text-white font-medium">${formatearTextoConLatex(d.valor)}</span>
-            </span>
-          `).join('<span class="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>')}
-        </div>
-      </div>
+      <!-- Compatibilidad oculta con feedback-paso -->
+      <div id="feedback-paso" class="hidden"></div>
+    </div>
 
-      <!-- Consigna activa y resolución sin cajas pesadas -->
-      <div class="border-t border-slate-200 dark:border-slate-800/80 pt-4 space-y-4">
-        <!-- Stepper horizontal sutil -->
-        <div class="flex items-center justify-between text-xs font-mono">
-          <div class="flex items-center gap-1">
-            <span class="text-slate-500 mr-1.5">Etapa:</span>
-            ${ejercicio.pasos.map((p, idx) => {
-              const pasoCompletado = datosProgreso.pasosCompletados.includes(p.id);
-              const esActivo = idx === AppState.pasoActualIndex;
-              return `
-                <button 
-                  onclick="cambiarPaso(${idx})"
-                  class="px-2 py-0.5 rounded text-xs transition-colors ${
-                    esActivo 
-                      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 font-bold shadow-sm' 
-                      : pasoCompletado
-                      ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-500'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                  }"
-                  title="Paso ${idx + 1}"
-                >
-                  ${idx + 1}${pasoCompletado ? '✓' : ''}
-                </button>
-              `;
-            }).join('<span class="text-slate-300 dark:text-slate-800">·</span>')}
-          </div>
-          <span class="text-slate-500">Paso ${AppState.pasoActualIndex + 1} de ${totalPasos}</span>
-        </div>
-
-        <!-- Pregunta directa -->
-        <div>
-          <h3 class="text-sm sm:text-base font-medium text-slate-900 dark:text-white leading-relaxed">
-            ${formatearTextoConLatex(pasoActual.pregunta)}
-          </h3>
-        </div>
-
-        <!-- Entrada de respuesta y validación -->
-        <div>
-          <div class="flex items-center gap-2 max-w-sm sm:max-w-md">
-            <div class="relative flex-1">
-              <input 
-                type="text" 
-                id="input-respuesta"
-                inputmode="decimal"
-                enterkeyhint="done"
-                autocomplete="off"
-                placeholder="Ingresa valor..."
-                value="${yaCompletadoEstePaso ? (pasoActual.valorEsperado !== undefined ? pasoActual.valorEsperado : pasoActual.solucion) : ''}"
-                ${yaCompletadoEstePaso ? 'disabled' : ''}
-                onkeypress="if(event.key === 'Enter') verificarRespuesta('${pasoActual.id}')"
-                class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-blue-500 dark:focus:border-slate-400 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono text-sm focus:outline-none transition-colors shadow-sm"
-              />
-              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 font-mono text-xs">
-                ${pasoActual.unidad}
-              </span>
-            </div>
-
-            ${!yaCompletadoEstePaso ? `
-              <button 
-                onclick="verificarRespuesta('${pasoActual.id}')"
-                class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-100 dark:hover:bg-white dark:text-slate-950 font-semibold rounded-lg text-xs sm:text-sm transition-colors shrink-0 shadow-sm"
-              >
-                Comprobar
-              </button>
-            ` : `
-              <button 
-                onclick="irAlSiguientePaso()"
-                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-semibold rounded-lg text-xs sm:text-sm transition-colors shrink-0 flex items-center gap-1 shadow-sm"
-              >
-                <span>${AppState.pasoActualIndex < totalPasos - 1 ? 'Siguiente etapa' : 'Siguiente ejercicio'}</span>
-                <span>→</span>
-              </button>
-            `}
-          </div>
-
-          <!-- Mensaje de feedback directo -->
-          <div id="feedback-paso" class="mt-2 hidden text-xs font-mono"></div>
-        </div>
-
-        <!-- Acciones discretas (Pistas y solución como enlaces de texto) -->
-        <div class="flex items-center gap-4 text-xs font-mono pt-1 text-slate-600 dark:text-slate-400">
-          ${pistasUsadas < pasoActual.pistas.length && !yaCompletadoEstePaso ? `
-            <button 
-              onclick="revelarSiguientePista('${ejercicio.id}', '${pasoActual.id}')"
-              class="text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-medium transition-colors flex items-center gap-1"
+    <!-- Sticky Validation Footer -->
+    <div class="fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur px-4 py-3.5 transition-colors ${footerBg}">
+      <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0">${feedbackText}</div>
+        <div class="flex items-center gap-2.5 shrink-0 justify-end">
+          ${!yaCompletadoEstePaso ? `
+            <button
+              type="button"
+              onclick="verificarRespuesta('${pasoActual.id}')"
+              class="q-btn q-btn-primary text-xs sm:text-sm"
             >
-              <span>💡 Pista (${pistasUsadas + 1}/${pasoActual.pistas.length})</span>
+              <span>Comprobar respuesta</span>
             </button>
           ` : `
-            <span class="text-slate-400 dark:text-slate-600">${pasoActual.pistas.length > 0 ? `${pistasUsadas}/${pasoActual.pistas.length} pistas` : ''}</span>
+            <button
+              type="button"
+              onclick="irAlSiguientePaso()"
+              class="q-btn q-btn-success text-xs sm:text-sm"
+            >
+              <span>${AppState.pasoActualIndex < totalPasos - 1 ? 'Siguiente paso' : 'Finalizar ejercicio'}</span>
+              ${_uiIcon('arrowRight', 'w-4 h-4')}
+            </button>
           `}
-
-          <button 
-            onclick="${solucionRevelada ? `ocultarSolucionPaso('${ejercicio.id}', '${pasoActual.id}')` : `revelarSolucionPaso('${ejercicio.id}', '${pasoActual.id}', ${yaCompletadoEstePaso})`}"
-            class="hover:text-slate-950 dark:hover:text-slate-200 transition-colors"
-          >
-            ${solucionRevelada ? 'Ocultar resolución ▲' : (yaCompletadoEstePaso ? 'Ver desarrollo analítico' : '¿Trabado? Ver resolución')}
-          </button>
         </div>
-
-        <!-- Pistas reveladas (sutiles sin bordes gruesos) -->
-        ${pistasUsadas > 0 ? `
-          <div class="space-y-2 pt-1">
-            ${pasoActual.pistas.slice(0, pistasUsadas).map((pista, idx) => `
-              <div class="text-xs text-amber-900 dark:text-amber-200/90 bg-amber-50 dark:bg-amber-950/20 border-l-2 border-amber-500 pl-3 py-1.5 leading-relaxed rounded-r">
-                <span class="text-amber-700 dark:text-amber-400 font-mono block mb-0.5">Pista ${idx + 1}:</span>
-                ${formatearTextoConLatex(pista)}
-              </div>
-            `).join('')}
-          </div>
-        ` : ''}
-
-        <!-- Desarrollo analítico -->
-        ${solucionRevelada ? `
-          <div class="text-xs text-slate-800 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/60 border-l-2 border-slate-500 pl-3 py-2 leading-relaxed rounded-r">
-            <span class="text-slate-500 dark:text-slate-400 font-mono text-[11px] block mb-1">Desarrollo analítico:</span>
-            ${formatearTextoConLatex(pasoActual.explicacionPaso || pasoActual.explicacion)}
-          </div>
-        ` : ''}
       </div>
     </div>
   `;
 
-  // Renderizar cualquier fórmula matemática restante
   try {
     if (typeof window.renderMathInElement === 'function') {
       window.renderMathInElement(container, {
         delimiters: [
-          {left: '$$', right: '$$', display: true},
-          {left: '$', right: '$', display: false}
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
         ],
         throwOnError: false
       });
@@ -1556,11 +2035,16 @@ function renderizarDetalleEjercicio() {
   } catch (e) {
     console.warn("renderMathInElement error:", e);
   }
+
+  if (window.GamificationUI) {
+    window.GamificationUI.renderRescueBannerEnEjercicio();
+  }
 }
 
 // Cambiar de paso con el stepper
 function cambiarPaso(index) {
   AppState.pasoActualIndex = index;
+  AppState.feedbackPasoActual = null;
   renderizarDetalleEjercicio();
 }
 
@@ -1637,8 +2121,11 @@ async function verificarRespuesta(pasoId) {
   const valorIngresado = parseFloat(valorTexto);
 
   if (isNaN(valorIngresado)) {
-    feedback.className = "mt-2.5 block text-xs sm:text-sm font-medium rounded-lg p-2.5 bg-slate-950 border border-amber-600/60 text-amber-300";
-    feedback.innerHTML = "Por favor, ingresa un valor numérico (ejemplo: 12.5 o 0.05).";
+    AppState.feedbackPasoActual = {
+      tone: 'warn',
+      html: 'Ingresá un valor numérico válido (por ejemplo: 12.5 o 0.05).'
+    };
+    renderizarDetalleEjercicio();
     return;
   }
 
@@ -1769,15 +2256,13 @@ async function verificarRespuesta(pasoId) {
       }
     }
 
-    feedback.className = "mt-2 block text-xs font-mono text-emerald-500 dark:text-emerald-400";
-    feedback.innerHTML = formatearTextoConLatex(`✓ <strong>¡Correcto!</strong> $${valorIngresado}\\text{ ${paso.unidad}}$`) + rewardText;
-
-    // Actualizar UI tras un breve delay para que el alumno vea el feedback XP
-    setTimeout(() => {
-      renderizarListaEjercicios();
-      renderizarDetalleEjercicio();
-      actualizarEstadisticasGenerales();
-    }, 900);
+    AppState.feedbackPasoActual = {
+      tone: 'success',
+      html: formatearTextoConLatex(`Correcto: $${valorIngresado}\\text{ ${paso.unidad}}$`) + rewardText
+    };
+    renderizarListaEjercicios();
+    renderizarDetalleEjercicio();
+    actualizarEstadisticasGenerales();
 
   } else {
     // Respuesta incorrecta: registrar intento y verificar Misión de Rescate
@@ -1789,21 +2274,24 @@ async function verificarRespuesta(pasoId) {
       if (res.reset) {
         window.AuthUI.currentProfile = res.profile;
         if (window.GamificationUI) window.GamificationUI.actualizarHUD();
-        rescueResetNote = ' (Rescate reiniciado a 0; seguís teniendo tiempo).';
+        rescueResetNote = ' (Ventana de recuperación reiniciada a 0).';
       }
     }
 
     const ratio = valorIngresado / esperado;
-    let orientacion = "";
-    
+    let orientacion = '';
+
     if (Math.abs(ratio - 1000) < 0.1 || Math.abs(ratio - 0.001) < 0.0001) {
-      orientacion = " (Revisa las unidades: factor 1000).";
+      orientacion = ' Revisá las unidades (factor 1000).';
     } else if (valorIngresado * esperado < 0) {
-      orientacion = " (Verifica el signo).";
+      orientacion = ' Verificá el signo.';
     }
 
-    feedback.className = "mt-2 block text-xs font-mono text-rose-500 dark:text-rose-400";
-    feedback.innerHTML = formatearTextoConLatex(`✕ El valor ingresado ($${valorIngresado}\\text{ ${paso.unidad}}$) no coincide.${orientacion}${rescueResetNote}`);
+    AppState.feedbackPasoActual = {
+      tone: 'error',
+      html: formatearTextoConLatex(`El valor $${valorIngresado}\\text{ ${paso.unidad}}$ no coincide.${orientacion}${rescueResetNote}`)
+    };
+    renderizarDetalleEjercicio();
     }
   } finally {
     AppState._verificandoRespuesta = false;
@@ -1817,10 +2305,25 @@ function cerrarModalFelicitaciones() {
   AppState.ultimoRewardEjercicio = null;
 }
 
-// Avanzar al siguiente ejercicio desde el modal de felicitaciones
+// Avanzar al siguiente ítem de la secuencia (teoría o ejercicio) o volver al plan de unidad
 function avanzarDesdeModalFelicitaciones() {
   cerrarModalFelicitaciones();
-  navegarEjercicioRelativo(1);
+  if (window.SequenceEngine) {
+    const seq = window.SequenceEngine.getUnitSequenceWithStatus(
+      AppState.materiaSeleccionada,
+      AppState.temaSeleccionado,
+      AppState.progresoUsuario
+    );
+    const currentIdx = seq.findIndex((it) => it.kind === 'exercise' && it.ejercicioId === AppState.ejercicioActualId);
+    if (currentIdx !== -1 && currentIdx + 1 < seq.length) {
+      const nextItem = seq[currentIdx + 1];
+      if (nextItem.accessible) {
+        abrirItemSecuencia(AppState.materiaSeleccionada, AppState.temaSeleccionado, nextItem.id);
+        return;
+      }
+    }
+  }
+  volverAlPlanDeUnidad();
 }
 
 // Avanzar al siguiente paso del ejercicio o al siguiente ejercicio si se completó todo

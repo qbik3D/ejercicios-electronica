@@ -1,34 +1,65 @@
 /**
- * PANEL DE ADMINISTRACIÓN - QBIK CÁTEDRA INTERACTIVA
- * Permite gestionar Alumnos, asignar Cursos/Materias habilitadas, Códigos y Gamificación.
+ * PANEL DE ADMINISTRACIÓN Y GESTIÓN DOCENTE - QBIK CÁTEDRA UNLaM v4.1
+ * - Rol 'admin': gestión completa de usuarios/roles, asignaturas, comisiones y parámetros globales.
+ * - Rol 'teacher': gestión exclusiva de comisiones de sus materias asignadas (enabled_subjects) y alumnos inscriptos.
  */
 
 window.AdminUI = {
-  activeTab: 'users', // 'users' | 'courses' | 'settings'
+  activeTab: 'users', // admin: 'users'|'courses'|'settings' ; teacher: 'courses'|'students'
   _users: [],
   _courses: [],
   _settings: null,
+  _studentsByCourse: {},
+  _selectedCourseForStudents: null,
   _searchText: '',
   _filterCourse: 'all', // 'all' | 'pending' | <courseId>
   _editingUserId: null,
   _editingCourseId: null,
+  _showCourseForm: false,
 
-  async abrirPanelAdmin(tab = 'users') {
+  _icon(name, cls = 'w-4 h-4') {
+    return window.Icons && typeof window.Icons.svg === 'function'
+      ? window.Icons.svg(name, cls)
+      : '';
+  },
+
+  _esAdmin() {
+    return !!(window.AuthUI && window.AuthUI.esAdmin());
+  },
+
+  _esDocente() {
+    return !!(window.AuthUI && window.AuthUI.esDocente());
+  },
+
+  async abrirPanelAdmin(tab = null) {
     const profile = window.AuthUI && window.AuthUI.currentProfile;
-    if (!profile || profile.role !== 'admin') {
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'teacher')) {
       if (window.GamificationUI) {
         window.GamificationUI.showToast({
-          icon: '🔒',
+          iconName: 'lock',
           title: 'Acceso restringido',
-          subtitle: 'Solo los administradores pueden acceder a este panel.',
+          subtitle: 'Solo administradores y docentes habilitados pueden acceder a esta sección.',
           tone: 'rose'
         });
       }
       return;
     }
 
-    this.activeTab = tab;
+    const isAdmin = profile.role === 'admin';
+    if (tab) {
+      this.activeTab = tab;
+    } else {
+      this.activeTab = isAdmin ? 'users' : 'courses';
+    }
+    if (!isAdmin && !['courses', 'students'].includes(this.activeTab)) {
+      this.activeTab = 'courses';
+    }
+
+    if (window.AppState) window.AppState.vistaActual = 'admin';
     window.AuthUI.ocultarTodasLasVistas();
+    window.AuthUI.setFocusMode(false);
+    window.AuthUI.renderNavigation('admin');
+
     const vista = document.getElementById('vista-admin');
     if (vista) vista.classList.remove('hidden');
 
@@ -36,49 +67,80 @@ window.AdminUI = {
       window.location.hash = 'admin';
     }
 
-    const btnVolver = document.getElementById('header-btn-volver-materias');
-    const infoMateria = document.getElementById('header-info-materia');
-    const statsContainer = document.getElementById('header-stats-container');
-    const btnReiniciar = document.getElementById('btn-reiniciar-progreso');
-    const btnRepasoTeoria = document.getElementById('btn-repaso-teoria');
-    const tagline = document.getElementById('header-portal-tagline');
-
-    if (btnVolver) {
-      btnVolver.classList.remove('hidden');
-      btnVolver.classList.add('flex');
-    }
-    if (infoMateria) {
-      infoMateria.classList.add('hidden');
-      infoMateria.classList.remove('flex');
-    }
-    if (statsContainer) statsContainer.className = 'hidden';
-    if (btnReiniciar) btnReiniciar.className = 'hidden';
-    if (btnRepasoTeoria) {
-      btnRepasoTeoria.classList.add('hidden');
-      btnRepasoTeoria.classList.remove('flex');
-    }
-    if (tagline) tagline.classList.add('hidden');
-
     await this.recargarDatosAdmin();
     this.renderPanelAdmin();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
 
   async recargarDatosAdmin() {
-    const [users, courses, settings] = await Promise.all([
-      window.DataService.adminListUsers(),
-      window.DataService.adminListCourses(),
-      window.DataService.getAppSettings()
-    ]);
-    this._users = users;
-    this._courses = courses;
-    this._settings = settings;
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    if (!profile) return;
+
+    if (profile.role === 'admin') {
+      const [users, courses, settings] = await Promise.all([
+        window.DataService.adminListUsers(),
+        window.DataService.adminListCourses(),
+        window.DataService.getAppSettings()
+      ]);
+      this._users = users;
+      this._courses = courses;
+      this._settings = settings;
+    } else if (profile.role === 'teacher') {
+      const [courses, settings] = await Promise.all([
+        window.DataService.teacherListManagedCourses(profile),
+        window.DataService.getAppSettings()
+      ]);
+      this._users = [];
+      this._courses = courses;
+      this._settings = settings;
+      if (!this._selectedCourseForStudents || !courses.some((c) => c.id === this._selectedCourseForStudents)) {
+        this._selectedCourseForStudents = courses[0] ? courses[0].id : null;
+      }
+      if (this._selectedCourseForStudents) {
+        await this.cargarAlumnosDeComision(this._selectedCourseForStudents);
+      }
+    }
   },
 
-  cambiarTab(tab) {
+  async cargarAlumnosDeComision(courseId) {
+    if (!courseId) return;
+    try {
+      const list = await window.DataService.teacherListCourseStudents(courseId);
+      this._studentsByCourse[courseId] = list || [];
+    } catch (e) {
+      this._studentsByCourse[courseId] = [];
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'alert',
+          title: 'No se pudieron cargar los alumnos',
+          subtitle: e.message || '',
+          tone: 'rose'
+        });
+      }
+    }
+  },
+
+  async cambiarTab(tab) {
     this.activeTab = tab;
     this._editingUserId = null;
     this._editingCourseId = null;
+    this._showCourseForm = false;
+    if (tab === 'students' && this._selectedCourseForStudents) {
+      await this.cargarAlumnosDeComision(this._selectedCourseForStudents);
+    }
+    this.renderPanelAdmin();
+  },
+
+  async verAlumnosDeComision(courseId) {
+    this._selectedCourseForStudents = courseId;
+    this.activeTab = 'students';
+    await this.cargarAlumnosDeComision(courseId);
+    this.renderPanelAdmin();
+  },
+
+  async seleccionarComisionAlumnos(courseId) {
+    this._selectedCourseForStudents = courseId;
+    await this.cargarAlumnosDeComision(courseId);
     this.renderPanelAdmin();
   },
 
@@ -102,705 +164,985 @@ window.AdminUI = {
     this.renderPanelAdmin();
   },
 
-  aplicarMateriasDeCursoEnModal() {
-    const selectCourse = document.getElementById('admin-edit-user-course');
-    if (!selectCourse) return;
-    const course = this._courses.find((c) => c.id === selectCourse.value);
-    const defaults = new Set((course && course.default_subjects) || []);
-    document.querySelectorAll('input[name="admin-edit-user-subjects"]').forEach((cb) => {
-      cb.checked = defaults.has(cb.value);
-    });
-  },
-
-  async guardarUsuarioModal(event) {
-    event.preventDefault();
-    if (!this._editingUserId) return;
-
-    const courseVal = document.getElementById('admin-edit-user-course')?.value || null;
-    const roleVal = document.getElementById('admin-edit-user-role')?.value || 'student';
-    const approvedVal = !!document.getElementById('admin-edit-user-approved')?.checked;
-    const freezesVal = Math.max(0, parseInt(document.getElementById('admin-edit-user-freezes')?.value || '0', 10) || 0);
-
-    const enabledSubjects = [];
-    document.querySelectorAll('input[name="admin-edit-user-subjects"]:checked').forEach((cb) => {
-      enabledSubjects.push(cb.value);
-    });
-
-    try {
-      const updated = await window.DataService.adminUpdateUser(this._editingUserId, {
-        course_id: courseVal || null,
-        role: roleVal,
-        approved: approvedVal,
-        enabled_subjects: enabledSubjects,
-        streak_freezes: freezesVal
-      });
-
-      // Si el administrador editó su propio perfil, sincronizar sesión actual
-      if (window.AuthUI && window.AuthUI.currentProfile && window.AuthUI.currentProfile.id === updated.id) {
-        window.AuthUI.currentProfile = updated;
-        window.AuthUI.currentCourse = updated.course_id
-          ? this._courses.find((c) => c.id === updated.course_id) || null
-          : null;
-        window.AuthUI.actualizarControlesHeader(true);
-        if (window.GamificationUI) window.GamificationUI.actualizarHUD();
-      }
-
-      this._editingUserId = null;
-      await this.recargarDatosAdmin();
-      this.renderPanelAdmin();
-
-      if (window.GamificationUI) {
-        window.GamificationUI.showToast({
-          icon: '✓',
-          title: 'Usuario actualizado',
-          subtitle: `Materias y permisos guardados para ${updated.full_name}.`,
-          tone: 'emerald'
-        });
-      }
-    } catch (err) {
-      alert(err.message || 'Error al guardar usuario.');
-    }
-  },
-
-  generarCodigoAleatorio() {
-    const input = document.getElementById('admin-course-code');
-    if (!input) return;
-    const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-    input.value = `QBIK-${suffix}`;
-  },
-
-  editarCurso(courseId) {
+  abrirFormCurso(courseId = null) {
     this._editingCourseId = courseId;
+    this._showCourseForm = true;
     this.renderPanelAdmin();
   },
 
-  cancelarEdicionCurso() {
+  cerrarFormCurso() {
     this._editingCourseId = null;
+    this._showCourseForm = false;
     this.renderPanelAdmin();
-  },
-
-  async guardarCurso(event) {
-    event.preventDefault();
-    const name = document.getElementById('admin-course-name')?.value || '';
-    const code = document.getElementById('admin-course-code')?.value || '';
-    const description = document.getElementById('admin-course-desc')?.value || '';
-    const weeklyGoal = parseInt(document.getElementById('admin-course-goal')?.value || '10', 10) || 10;
-    const defaultSubjects = [];
-    document.querySelectorAll('input[name="admin-course-subjects"]:checked').forEach((cb) => {
-      defaultSubjects.push(cb.value);
-    });
-
-    try {
-      if (this._editingCourseId) {
-        await window.DataService.adminUpdateCourse(this._editingCourseId, {
-          name,
-          code,
-          description,
-          weekly_goal_steps: weeklyGoal,
-          default_subjects: defaultSubjects
-        });
-      } else {
-        await window.DataService.adminCreateCourse({
-          name,
-          code,
-          description,
-          weekly_goal_steps: weeklyGoal,
-          default_subjects: defaultSubjects,
-          active: true
-        });
-      }
-
-      this._editingCourseId = null;
-      await this.recargarDatosAdmin();
-      this.renderPanelAdmin();
-
-      if (window.GamificationUI) {
-        window.GamificationUI.showToast({
-          icon: '🎓',
-          title: 'Curso guardado',
-          subtitle: 'La configuración del curso y su código ya están activos.',
-          tone: 'emerald'
-        });
-      }
-    } catch (err) {
-      alert(err.message || 'Error al guardar curso.');
-    }
-  },
-
-  async eliminarCurso(courseId, courseName) {
-    if (!confirm(`¿Eliminar el curso "${courseName}"? Los alumnos quedarán sin curso asignado hasta reasignarlos.`)) {
-      return;
-    }
-    try {
-      await window.DataService.adminDeleteCourse(courseId);
-      await this.recargarDatosAdmin();
-      this.renderPanelAdmin();
-    } catch (err) {
-      alert(err.message || 'No se pudo eliminar el curso.');
-    }
-  },
-
-  async sincronizarCursoAAlumnos(courseId) {
-    try {
-      const count = await window.DataService.adminSyncCourseSubjectsToMembers(courseId, false);
-      await this.recargarDatosAdmin();
-      this.renderPanelAdmin();
-      if (window.GamificationUI) {
-        window.GamificationUI.showToast({
-          icon: '🔄',
-          title: 'Materias sincronizadas',
-          subtitle: `Se actualizaron las materias por defecto en ${count} alumno(s) del curso.`,
-          tone: 'blue'
-        });
-      }
-    } catch (err) {
-      alert(err.message || 'Error sincronizando alumnos.');
-    }
   },
 
   copiarCodigo(code) {
+    if (!code) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code).catch(() => {});
     }
     if (window.GamificationUI) {
       window.GamificationUI.showToast({
-        icon: '📋',
+        iconName: 'copy',
         title: `Código ${code} copiado`,
-        subtitle: 'Compartilo con tus alumnos para que ingresen al curso.',
+        subtitle: 'Compartilo con los estudiantes de la comisión.',
         tone: 'blue'
       });
     }
   },
 
-  async guardarConfigGamificacion(event) {
-    event.preventDefault();
-    const payload = {
-      weeklyGoalSteps: Math.max(1, parseInt(document.getElementById('admin-cfg-goal')?.value || '10', 10) || 10),
-      freezeCost: Math.max(0, parseInt(document.getElementById('admin-cfg-freeze')?.value || '80', 10) || 80),
-      rescueExtendCost: Math.max(0, parseInt(document.getElementById('admin-cfg-extend')?.value || '60', 10) || 60),
-      doubleXpCost: Math.max(0, parseInt(document.getElementById('admin-cfg-double')?.value || '50', 10) || 50),
-      rescueStepsRequired: Math.max(1, parseInt(document.getElementById('admin-cfg-rescue-steps')?.value || '3', 10) || 3),
-      rescueWindowHours: Math.max(1, parseInt(document.getElementById('admin-cfg-rescue-hours')?.value || '48', 10) || 48),
-      activeChallengeId: document.getElementById('admin-cfg-challenge')?.value || 'precision-5'
-    };
-
-    try {
-      const saved = await window.DataService.adminUpdateSettings(payload);
-      this._settings = saved;
-      if (window.GamificationEngine) {
-        window.GamificationEngine.currentSettings = saved;
-      }
-      if (window.GamificationUI) {
-        window.GamificationUI.actualizarHUD();
-        window.GamificationUI.showToast({
-          icon: '⚙️',
-          title: 'Configuración guardada',
-          subtitle: 'Las reglas globales de racha, tienda y desafíos fueron actualizadas.',
-          tone: 'emerald'
-        });
-      }
-      this.renderPanelAdmin();
-    } catch (err) {
-      alert(err.message || 'No se pudo guardar la configuración.');
-    }
-  },
-
-  async resetearDemo() {
-    if (!confirm('¿Restablecer todos los usuarios, cursos y XP de demostración al estado inicial?')) return;
-    window.DataService.resetDemoDb();
-    await window.AuthUI.logout();
-    window.AuthUI.renderAuthView({
-      tone: 'emerald',
-      text: 'Base de datos Demo restablecida. Podés ingresar nuevamente con los accesos rápidos.'
-    });
-  },
-
   renderPanelAdmin() {
     const container = document.getElementById('vista-admin');
-    if (!container) return;
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    if (!container || !profile) return;
 
     const esc = window.escapeHtml;
-    const isDemo = window.DataService.getMode() === 'demo';
-    const subjects = typeof MATERIAS_CONFIG !== 'undefined' ? Object.values(MATERIAS_CONFIG) : [];
+    const isAdmin = profile.role === 'admin';
+    const pendingCount = isAdmin
+      ? this._users.filter((u) => u.role === 'student' && (!u.approved || !(u.enabled_subjects || []).length)).length
+      : 0;
+
+    const tabs = isAdmin
+      ? [
+          { id: 'users', label: `Usuarios y roles (${this._users.length})`, icon: 'users' },
+          { id: 'courses', label: `Comisiones (${this._courses.length})`, icon: 'graduationCap' },
+          { id: 'settings', label: 'Parámetros globales', icon: 'sliders' }
+        ]
+      : [
+          { id: 'courses', label: `Mis comisiones (${this._courses.length})`, icon: 'graduationCap' },
+          { id: 'students', label: 'Mis alumnos', icon: 'users' }
+        ];
+
+    const materiasCfg = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || {});
+    const assignedSubjectNames = (profile.enabled_subjects || [])
+      .map((sid) => (materiasCfg[sid] ? materiasCfg[sid].nombre : sid));
+
+    let tabHtml = '';
+    if (isAdmin && this.activeTab === 'users') {
+      tabHtml = this._renderUsersTab(esc);
+    } else if (this.activeTab === 'courses') {
+      tabHtml = this._renderCoursesTab(profile, isAdmin, esc);
+    } else if (this.activeTab === 'students') {
+      tabHtml = this._renderStudentsTab(profile, isAdmin, esc);
+    } else if (isAdmin && this.activeTab === 'settings') {
+      tabHtml = this._renderSettingsTab(esc);
+    }
+
+    container.innerHTML = `
+      <div class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+              ${isAdmin ? 'Panel de administración de cátedra' : 'Gestión docente de comisiones'}
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              ${
+                isAdmin
+                  ? 'Asigná roles (alumno, docente, admin), habilitá materias, creá comisiones y configurá reglas semanales.'
+                  : `Administrá comisiones, códigos de invitación, orden teórico-práctico y nómina de alumnos${assignedSubjectNames.length ? ` en: ${esc(assignedSubjectNames.join(', '))}.` : '.'}`
+              }
+            </p>
+          </div>
+          ${pendingCount > 0 ? `
+            <span class="px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-xs font-medium text-amber-700 dark:text-amber-300 self-start sm:self-auto">
+              ${pendingCount} usuario(s) pendiente(s) de asignación
+            </span>
+          ` : ''}
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+          ${tabs.map((t) => {
+            const active = this.activeTab === t.id;
+            return `
+              <button
+                type="button"
+                onclick="AdminUI.cambiarTab('${t.id}')"
+                class="px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }"
+              >
+                ${this._icon(t.icon, 'w-3.5 h-3.5')}
+                <span>${esc(t.label)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${tabHtml}
+        ${isAdmin && this._editingUserId ? this._renderModalUsuario(esc) : ''}
+      </div>
+    `;
+  },
+
+  _renderUsersTab(esc) {
     const courseMap = {};
     this._courses.forEach((c) => {
       courseMap[c.id] = c;
     });
 
-    const pendingCount = this._users.filter(
-      (u) => u.role !== 'admin' && (!u.enabled_subjects || u.enabled_subjects.length === 0)
-    ).length;
-
-    const tabs = [
-      { id: 'users', label: `👥 Alumnos y Materias (${this._users.length})` },
-      { id: 'courses', label: `🎓 Cursos y Códigos (${this._courses.length})` },
-      { id: 'settings', label: '⚙️ Gamificación y Sistema' }
-    ];
-
-    // Filtrar usuarios
-    const filteredUsers = this._users.filter((u) => {
+    const filtered = this._users.filter((u) => {
       if (this._filterCourse === 'pending') {
-        const isPending = u.role !== 'admin' && (!u.enabled_subjects || u.enabled_subjects.length === 0);
+        const isPending = !u.approved || !(u.enabled_subjects || []).length;
         if (!isPending) return false;
       } else if (this._filterCourse !== 'all') {
         if (u.course_id !== this._filterCourse) return false;
       }
 
       if (this._searchText) {
-        const hay = `${u.full_name} ${u.email}`.toLowerCase();
+        const hay = `${u.full_name || ''} ${u.email || ''} ${u.role || ''}`.toLowerCase();
         if (!hay.includes(this._searchText)) return false;
       }
       return true;
     });
 
-    const editingUser = this._editingUserId
-      ? this._users.find((u) => u.id === this._editingUserId)
-      : null;
+    const rolePill = (role) => {
+      if (role === 'admin') {
+        return '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/10 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300">Admin</span>';
+      }
+      if (role === 'teacher') {
+        return '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/10 border border-sky-500/25 text-sky-700 dark:text-sky-300">Docente</span>';
+      }
+      return '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Alumno</span>';
+    };
+
+    return `
+      <div class="space-y-4">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${this._icon('search', 'w-4 h-4')}</span>
+            <input
+              type="text"
+              value="${esc(this._searchText)}"
+              oninput="AdminUI.setFiltroTexto(this.value)"
+              placeholder="Buscar por nombre, correo o rol..."
+              class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <select
+            onchange="AdminUI.setFiltroCurso(this.value)"
+            class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none"
+          >
+            <option value="all" ${this._filterCourse === 'all' ? 'selected' : ''}>Todos los usuarios (${this._users.length})</option>
+            <option value="pending" ${this._filterCourse === 'pending' ? 'selected' : ''}>Pendientes de aprobación / materias</option>
+            ${this._courses.map((c) => `
+              <option value="${esc(c.id)}" ${this._filterCourse === c.id ? 'selected' : ''}>${esc(c.name)} (${esc(c.code)})</option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
+              <tr>
+                <th class="px-4 py-3 font-medium">Usuario</th>
+                <th class="px-4 py-3 font-medium">Rol</th>
+                <th class="px-4 py-3 font-medium">Comisión base</th>
+                <th class="px-4 py-3 font-medium">Materias asignadas</th>
+                <th class="px-4 py-3 font-medium text-right">Constancia</th>
+                <th class="px-4 py-3 font-medium text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              ${filtered.length ? filtered.map((u) => {
+                const c = u.course_id ? courseMap[u.course_id] : null;
+                const materiasCount = (u.enabled_subjects || []).length;
+                const isPending = !u.approved && u.role === 'student';
+                return `
+                  <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-950/50">
+                    <td class="px-4 py-3">
+                      <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <span>${esc(u.full_name || 'Sin nombre')}</span>
+                        ${isPending ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">Pendiente</span>' : ''}
+                      </div>
+                      <div class="text-[11px] font-mono text-slate-500">${esc(u.email)}</div>
+                    </td>
+                    <td class="px-4 py-3">${rolePill(u.role)}</td>
+                    <td class="px-4 py-3 text-slate-700 dark:text-slate-300">
+                      ${c ? `${esc(c.name)} <span class="font-mono text-slate-400">(${esc(c.code)})</span>` : '<span class="text-slate-400">Sin comisión base</span>'}
+                    </td>
+                    <td class="px-4 py-3">
+                      ${u.role === 'admin'
+                        ? '<span class="text-indigo-600 dark:text-indigo-400 font-medium">Todas (Admin)</span>'
+                        : (materiasCount > 0
+                            ? `<div class="flex flex-wrap gap-1">${(u.enabled_subjects || []).map((sid) => {
+                                const cfg = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || {});
+                                const m = cfg[sid];
+                                return `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-700 dark:text-slate-300">${esc(m ? m.codigo : sid)}</span>`;
+                              }).join('')}</div>`
+                            : '<span class="text-amber-600 dark:text-amber-400">Ninguna</span>'
+                          )
+                      }
+                    </td>
+                    <td class="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                      ${u.streak_current || 0}s · ${u.xp_total || 0} XP
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                      ${isPending ? `
+                        <button
+                          type="button"
+                          onclick="AdminUI.aprobarRapidoUsuario('${u.id}')"
+                          class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium"
+                        >
+                          Aprobar
+                        </button>
+                      ` : ''}
+                      <button
+                        type="button"
+                        onclick="AdminUI.abrirModalUsuario('${u.id}')"
+                        class="q-btn q-btn-secondary py-1 px-2.5 text-[11px]"
+                      >
+                        Editar rol y materias
+                      </button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `
+                <tr>
+                  <td colspan="6" class="px-4 py-8 text-center text-slate-500">
+                    No se encontraron usuarios con ese criterio.
+                  </td>
+                </tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  },
+
+  _renderModalUsuario(esc) {
+    const user = this._users.find((u) => u.id === this._editingUserId);
+    if (!user) return '';
+
+    const materiasCfg = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || null);
+    const todasMaterias = materiasCfg ? Object.values(materiasCfg) : [];
+    const currentSet = new Set(user.enabled_subjects || []);
+
+    return `
+      <div class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">${esc(user.full_name || user.email)}</h3>
+              <p class="text-xs font-mono text-slate-500">${esc(user.email)}</p>
+            </div>
+            <button type="button" onclick="AdminUI.cerrarModalUsuario()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1">
+              ${this._icon('close', 'w-5 h-5')}
+            </button>
+          </div>
+
+          <form onsubmit="AdminUI.guardarEdicionUsuario(event, '${user.id}')" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Rol institucional</label>
+                <select
+                  id="admin-user-role"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                >
+                  <option value="student" ${user.role === 'student' ? 'selected' : ''}>Alumno</option>
+                  <option value="teacher" ${user.role === 'teacher' ? 'selected' : ''}>Docente (gestiona comisiones)</option>
+                  <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Administrador</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Comisión principal</label>
+                <select
+                  id="admin-user-course"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                >
+                  <option value="">Sin comisión fija</option>
+                  ${this._courses.map((c) => `
+                    <option value="${esc(c.id)}" ${user.course_id === c.id ? 'selected' : ''}>${esc(c.name)} (${esc(c.code)})</option>
+                  `).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                Materias habilitadas (para docentes define qué cátedras administra)
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${todasMaterias.map((m) => `
+                  <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      name="admin-user-subjects"
+                      value="${esc(m.id)}"
+                      ${currentSet.has(m.id) ? 'checked' : ''}
+                      class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span class="font-medium text-slate-800 dark:text-slate-200">${esc(m.nombre)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="pt-1">
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  id="admin-user-approved"
+                  ${user.approved !== false ? 'checked' : ''}
+                  class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span class="font-medium text-slate-800 dark:text-slate-200">Cuenta aprobada</span>
+              </label>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="AdminUI.cerrarModalUsuario()" class="q-btn q-btn-secondary text-xs">
+                Cancelar
+              </button>
+              <button type="submit" class="q-btn q-btn-primary text-xs">
+                Guardar cambios
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  },
+
+  async aprobarRapidoUsuario(userId) {
+    try {
+      const user = this._users.find((u) => u.id === userId);
+      const firstSubj = user && Array.isArray(user.enabled_subjects) && user.enabled_subjects.length
+        ? user.enabled_subjects
+        : ['electronica-1'];
+      await window.DataService.adminUpdateUser(userId, {
+        approved: true,
+        enabled_subjects: firstSubj
+      });
+      await this.recargarDatosAdmin();
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Usuario aprobado',
+          subtitle: 'Ya puede acceder a la plataforma.',
+          tone: 'emerald'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  async guardarEdicionUsuario(event, userId) {
+    event.preventDefault();
+    const role = document.getElementById('admin-user-role')?.value || 'student';
+    const courseVal = document.getElementById('admin-user-course')?.value || '';
+    const approved = !!document.getElementById('admin-user-approved')?.checked;
+    const checkboxes = document.querySelectorAll('input[name="admin-user-subjects"]:checked');
+    const enabled_subjects = Array.from(checkboxes).map((cb) => cb.value);
+
+    try {
+      await window.DataService.adminUpdateUser(userId, {
+        role,
+        course_id: courseVal || null,
+        approved,
+        enabled_subjects
+      });
+      this._editingUserId = null;
+      await this.recargarDatosAdmin();
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Perfil actualizado',
+          subtitle: 'Los permisos y materias se guardaron correctamente.',
+          tone: 'emerald'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error al guardar', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  _renderCoursesTab(profile, isAdmin, esc) {
+    const materiasCfg = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || {});
+    const allowedSubjects = isAdmin
+      ? Object.values(materiasCfg)
+      : (profile.enabled_subjects || [])
+          .map((sid) => materiasCfg[sid])
+          .filter(Boolean);
+
+    const teachers = isAdmin
+      ? this._users.filter((u) => u.role === 'teacher' || u.role === 'admin')
+      : [profile];
 
     const editingCourse = this._editingCourseId
       ? this._courses.find((c) => c.id === this._editingCourseId)
       : null;
 
-    const settings = this._settings || {};
-    const challenges = (window.GamificationEngine && window.GamificationEngine.WEEKLY_CHALLENGES) || {};
+    if (!isAdmin && allowedSubjects.length === 0) {
+      return `
+        <div class="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+          <div class="text-sm font-semibold text-slate-900 dark:text-white">Sin materias asignadas aún</div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Un administrador debe asignarte tus asignaturas para que puedas crear y gestionar tus comisiones.
+          </p>
+        </div>
+      `;
+    }
 
-    container.innerHTML = `
-      <div class="space-y-6">
-        <!-- Encabezado Admin -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+    return `
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2 text-xs font-mono text-slate-500 mb-1">
-              <button onclick="volverAMaterias()" class="hover:text-blue-600 dark:hover:text-blue-400">← Volver a Materias</button>
-              <span>/</span>
-              <span>Administración</span>
-            </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <span>⚙️</span>
-              <span>Panel de Administración de Cátedra</span>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">
+              ${isAdmin ? 'Todas las comisiones activas' : 'Comisiones de tus asignaturas'}
             </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Cada comisión tiene su código de inscripción y regla de avance secuencial (Teoría previa → Práctica).
+            </p>
           </div>
+          <button
+            type="button"
+            onclick="AdminUI.abrirFormCurso(null)"
+            class="q-btn q-btn-primary text-xs"
+          >
+            ${this._icon('plus', 'w-3.5 h-3.5')}
+            <span>Nueva comisión</span>
+          </button>
+        </div>
 
-          <div class="flex items-center gap-2 text-xs font-mono">
-            ${pendingCount > 0 ? `
-              <button
-                onclick="AdminUI.setFiltroCurso('pending'); AdminUI.cambiarTab('users');"
-                class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold"
-              >
-                ⚠️ ${pendingCount} sin materias
+        ${this._showCourseForm ? `
+          <form onsubmit="AdminUI.guardarComision(event)" class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/35 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                ${editingCourse ? `Editar comisión: ${esc(editingCourse.name)}` : 'Crear nueva comisión'}
+              </h3>
+              <button type="button" onclick="AdminUI.cerrarFormCurso()" class="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white">
+                Cancelar
               </button>
-            ` : ''}
-            <span class="px-3 py-1.5 rounded-xl border ${
-              isDemo
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
-                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-            }">
-              ${isDemo ? '🧪 Modo Demo' : '☁️ Supabase Activo'}
-            </span>
-          </div>
-        </div>
-
-        <!-- Tabs -->
-        <div class="flex flex-wrap gap-2">
-          ${tabs.map((t) => `
-            <button
-              onclick="AdminUI.cambiarTab('${t.id}')"
-              class="px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-colors border ${
-                this.activeTab === t.id
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white shadow-sm'
-                  : 'bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'
-              }"
-            >
-              ${t.label}
-            </button>
-          `).join('')}
-        </div>
-
-        <!-- TAB 1: ALUMNOS Y MATERIAS -->
-        ${this.activeTab === 'users' ? `
-          <div class="space-y-4">
-            <div class="flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                placeholder="Buscar alumno por nombre o email..."
-                value="${esc(this._searchText)}"
-                oninput="AdminUI.setFiltroTexto(this.value)"
-                class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
-              />
-              <select
-                onchange="AdminUI.setFiltroCurso(this.value)"
-                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none"
-              >
-                <option value="all" ${this._filterCourse === 'all' ? 'selected' : ''}>Todos los usuarios</option>
-                <option value="pending" ${this._filterCourse === 'pending' ? 'selected' : ''}>Sin materias asignadas (${pendingCount})</option>
-                ${this._courses.map((c) => `
-                  <option value="${esc(c.id)}" ${this._filterCourse === c.id ? 'selected' : ''}>
-                    Curso: ${esc(c.name)}
-                  </option>
-                `).join('')}
-              </select>
             </div>
 
-            <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 font-mono border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th class="px-4 py-3">Usuario</th>
-                    <th class="px-4 py-3">Curso Asignado</th>
-                    <th class="px-4 py-3">Materias Habilitadas</th>
-                    <th class="px-4 py-3 text-right">Actividad</th>
-                    <th class="px-4 py-3 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  ${filteredUsers.length ? filteredUsers.map((u) => {
-                    const c = u.course_id ? courseMap[u.course_id] : null;
-                    const userSubjects = u.enabled_subjects || [];
-                    return `
-                      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-900/40">
-                        <td class="px-4 py-3">
-                          <div class="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
-                            <span>${esc(u.full_name)}</span>
-                            ${u.role === 'admin' ? '<span class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-mono text-[10px]">Admin</span>' : ''}
-                          </div>
-                          <div class="text-[11px] font-mono text-slate-500">${esc(u.email)}</div>
-                        </td>
-                        <td class="px-4 py-3">
-                          ${c ? `
-                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
-                              ${esc(c.name)}
-                            </span>
-                          ` : '<span class="text-slate-400 font-mono text-[11px]">Sin curso</span>'}
-                        </td>
-                        <td class="px-4 py-3">
-                          <div class="flex flex-wrap gap-1">
-                            ${u.role === 'admin' ? `
-                              <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px]">Acceso total (Admin)</span>
-                            ` : userSubjects.length > 0 ? userSubjects.map((sid) => {
-                              const m = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG[sid] : null;
-                              return `<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-mono text-[10px]">${m ? esc(m.nombre) : esc(sid)}</span>`;
-                            }).join('') : `
-                              <span class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono text-[10px]">Sin materias habilitadas</span>
-                            `}
-                          </div>
-                        </td>
-                        <td class="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          <div>🔥 ${u.streak_current || 0} · ${u.xp_total || 0} XP</div>
-                          <div class="text-[10px] text-slate-500">🛡️ ${u.streak_freezes || 0} · ⚡ ${u.voltios || 0}</div>
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                          <button
-                            onclick="AdminUI.abrirModalUsuario('${esc(u.id)}')"
-                            class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-mono text-[11px] font-semibold transition-colors"
-                          >
-                            Asignar
-                          </button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('') : `
-                    <tr>
-                      <td colspan="5" class="px-4 py-8 text-center text-slate-500">No se encontraron usuarios con ese filtro.</td>
-                    </tr>
-                  `}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- TAB 2: CURSOS Y CÓDIGOS -->
-        ${this.activeTab === 'courses' ? `
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div class="lg:col-span-5">
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-4">
-                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  ${editingCourse ? `Editar Curso: ${esc(editingCourse.name)}` : 'Crear Nuevo Curso / Comisión'}
-                </h3>
-                <form onsubmit="AdminUI.guardarCurso(event)" class="space-y-3">
-                  <div>
-                    <label class="block text-xs font-mono text-slate-500 mb-1">Nombre del curso</label>
-                    <input
-                      type="text"
-                      id="admin-course-name"
-                      required
-                      value="${editingCourse ? esc(editingCourse.name) : ''}"
-                      placeholder="Ej: Electrónica I - 2027"
-                      class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label class="block text-xs font-mono text-slate-500 mb-1">Código de invitación</label>
-                      <div class="flex gap-1">
-                        <input
-                          type="text"
-                          id="admin-course-code"
-                          required
-                          value="${editingCourse ? esc(editingCourse.code) : ''}"
-                          placeholder="E1-27"
-                          class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono uppercase text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onclick="AdminUI.generarCodigoAleatorio()"
-                          title="Generar código"
-                          class="px-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >🎲</button>
-                      </div>
-                    </div>
-                    <div>
-                      <label class="block text-xs font-mono text-slate-500 mb-1">Meta semanal (pasos)</label>
-                      <input
-                        type="number"
-                        id="admin-course-goal"
-                        min="1"
-                        max="100"
-                        value="${editingCourse ? editingCourse.weekly_goal_steps : (settings.weeklyGoalSteps || 10)}"
-                        class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label class="block text-xs font-mono text-slate-500 mb-1">Descripción</label>
-                    <input
-                      type="text"
-                      id="admin-course-desc"
-                      value="${editingCourse ? esc(editingCourse.description) : ''}"
-                      placeholder="Turno, cátedra o cuatrimestre"
-                      class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-mono text-slate-500 mb-1.5">Materias habilitadas por defecto</label>
-                    <div class="space-y-1.5">
-                      ${subjects.map((m) => {
-                        const checked = editingCourse && Array.isArray(editingCourse.default_subjects)
-                          ? editingCourse.default_subjects.includes(m.id)
-                          : false;
-                        return `
-                          <label class="flex items-center gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
-                            <input type="checkbox" name="admin-course-subjects" value="${esc(m.id)}" ${checked ? 'checked' : ''} class="rounded text-blue-600" />
-                            <span>${m.icono} ${esc(m.nombre)}</span>
-                            <span class="font-mono text-[10px] text-slate-500">[${esc(m.codigo)}]</span>
-                          </label>
-                        `;
-                      }).join('')}
-                    </div>
-                  </div>
-
-                  <div class="flex gap-2 pt-2">
-                    <button type="submit" class="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-semibold">
-                      ${editingCourse ? 'Guardar Cambios' : 'Crear Curso'}
-                    </button>
-                    ${editingCourse ? `
-                      <button type="button" onclick="AdminUI.cancelarEdicionCurso()" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono">
-                        Cancelar
-                      </button>
-                    ` : ''}
-                  </div>
-                </form>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Materia</label>
+                <select
+                  id="course-form-subject"
+                  required
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                >
+                  ${allowedSubjects.map((m) => `
+                    <option value="${esc(m.id)}" ${editingCourse && (editingCourse.subject_id || (editingCourse.default_subjects || [])[0]) === m.id ? 'selected' : ''}>
+                      ${esc(m.nombre)} (${esc(m.codigo)})
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Nombre de la comisión</label>
+                <input
+                  type="text"
+                  id="course-form-name"
+                  required
+                  value="${editingCourse ? esc(editingCourse.name) : ''}"
+                  placeholder="Ej: Electrónica I - Turno Noche"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Código de invitación</label>
+                <input
+                  type="text"
+                  id="course-form-code"
+                  required
+                  value="${editingCourse ? esc(editingCourse.code) : ''}"
+                  placeholder="Ej: E1-TN26"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono uppercase text-slate-900 dark:text-white"
+                />
               </div>
             </div>
 
-            <div class="lg:col-span-7 space-y-3">
-              ${this._courses.map((c) => {
-                const membersCount = this._users.filter((u) => u.course_id === c.id).length;
-                return `
-                  <div class="p-4 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div class="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div class="flex items-center gap-2">
-                          <h4 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${esc(c.name)}</h4>
-                          <button
-                            onclick="AdminUI.copiarCodigo('${esc(c.code)}')"
-                            title="Copiar código"
-                            class="px-2 py-0.5 rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25 font-mono text-[11px] font-bold hover:bg-blue-500/20"
-                          >
-                            🎟️ ${esc(c.code)}
-                          </button>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-0.5">${esc(c.description || 'Sin descripción')} · ${membersCount} integrante(s) · Meta: ${c.weekly_goal_steps} pasos/sem</p>
-                      </div>
-                      <div class="flex items-center gap-1.5 text-xs font-mono">
-                        <button onclick="AdminUI.editarCurso('${esc(c.id)}')" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Editar</button>
-                        <button onclick="AdminUI.eliminarCurso('${esc(c.id)}', '${esc(c.name)}')" class="px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10">Eliminar</button>
-                      </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70">
-                      <div class="flex flex-wrap gap-1">
-                        ${(c.default_subjects || []).length ? c.default_subjects.map((sid) => {
-                          const m = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG[sid] : null;
-                          return `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px]">${m ? `${m.icono} ${esc(m.nombre)}` : esc(sid)}</span>`;
-                        }).join('') : '<span class="text-[11px] font-mono text-slate-400">Sin materias por defecto</span>'}
-                      </div>
-                      <button
-                        onclick="AdminUI.sincronizarCursoAAlumnos('${esc(c.id)}')"
-                        class="text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline"
-                      >
-                        🔄 Aplicar materias a integrantes
-                      </button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- TAB 3: CONFIGURACIÓN GLOBAL -->
-        ${this.activeTab === 'settings' ? `
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div class="lg:col-span-7">
-              <form onsubmit="AdminUI.guardarConfigGamificacion(event)" class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-4">
-                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Parámetros Globales de Gamificación</h3>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Meta semanal por defecto (pasos)</label>
-                    <input type="number" id="admin-cfg-goal" min="1" max="100" value="${settings.weeklyGoalSteps || 10}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Desafío semanal activo</label>
-                    <select id="admin-cfg-challenge" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white">
-                      ${Object.values(challenges).map((ch) => `
-                        <option value="${esc(ch.id)}" ${settings.activeChallengeId === ch.id ? 'selected' : ''}>
-                          ${ch.icono} ${esc(ch.titulo)}
-                        </option>
-                      `).join('')}
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Costo Escudo de Congelamiento (⚡)</label>
-                    <input type="number" id="admin-cfg-freeze" min="0" value="${settings.freezeCost || 80}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Costo Impulso x2 XP (⚡)</label>
-                    <input type="number" id="admin-cfg-double" min="0" value="${settings.doubleXpCost || 50}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Costo Prórroga Rescate +24h (⚡)</label>
-                    <input type="number" id="admin-cfg-extend" min="0" value="${settings.rescueExtendCost || 60}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <label class="block font-mono text-slate-500 mb-1">Pasos p/ Rescate</label>
-                      <input type="number" id="admin-cfg-rescue-steps" min="1" max="10" value="${settings.rescueStepsRequired || 3}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                    </div>
-                    <div>
-                      <label class="block font-mono text-slate-500 mb-1">Ventana (horas)</label>
-                      <input type="number" id="admin-cfg-rescue-hours" min="6" max="168" value="${settings.rescueWindowHours || 48}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white" />
-                    </div>
-                  </div>
-                </div>
-
-                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-semibold">
-                  Guardar Reglas Globales
-                </button>
-              </form>
-            </div>
-
-            <div class="lg:col-span-5 space-y-4">
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Estado del Backend y PWA</h3>
-                <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  ${isDemo
-                    ? 'Actualmente estás en <strong>Modo Demo Local</strong>. Cuando cargues tu URL y Anon Key de Supabase en <code>js/supabase-config.js</code> y ejecutes <code>supabase/schema.sql</code>, toda la app pasará automáticamente a usar PostgreSQL y Auth multiusuario real.'
-                    : 'Conectado en tiempo real a tu proyecto <strong>Supabase</strong> con PostgreSQL, Auth y RLS activos.'}
-                </p>
-                ${isDemo ? `
-                  <button
-                    onclick="AdminUI.resetearDemo()"
-                    class="px-3.5 py-2 rounded-xl border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 font-mono font-semibold"
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Meta semanal (pasos)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  id="course-form-goal"
+                  value="${editingCourse ? editingCourse.weekly_goal_steps || 10 : 10}"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+              ${isAdmin ? `
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Docente a cargo</label>
+                  <select
+                    id="course-form-teacher"
+                    class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
                   >
-                    🔄 Restablecer Datos de Demo
-                  </button>
-                ` : ''}
-              </div>
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- MODAL DE EDICIÓN DE USUARIO Y ASIGNACIÓN DE MATERIAS -->
-        ${editingUser ? `
-          <div class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-              <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-                <div>
-                  <h3 class="text-base font-bold text-slate-900 dark:text-white">${esc(editingUser.full_name)}</h3>
-                  <div class="text-xs font-mono text-slate-500">${esc(editingUser.email)}</div>
-                </div>
-                <button onclick="AdminUI.cerrarModalUsuario()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-mono">✕</button>
-              </div>
-
-              <form onsubmit="AdminUI.guardarUsuarioModal(event)" class="space-y-4 text-xs">
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Rol</label>
-                    <select id="admin-edit-user-role" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2 font-mono text-slate-900 dark:text-white">
-                      <option value="student" ${editingUser.role === 'student' ? 'selected' : ''}>Alumno</option>
-                      <option value="admin" ${editingUser.role === 'admin' ? 'selected' : ''}>Administrador</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block font-mono text-slate-500 mb-1">Escudos 🛡️ (0-5)</label>
-                    <input type="number" id="admin-edit-user-freezes" min="0" max="5" value="${editingUser.streak_freezes || 0}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2 font-mono text-slate-900 dark:text-white" />
-                  </div>
-                </div>
-
-                <div>
-                  <div class="flex items-center justify-between mb-1">
-                    <label class="font-mono text-slate-500">Curso / Comisión</label>
-                    <button
-                      type="button"
-                      onclick="AdminUI.aplicarMateriasDeCursoEnModal()"
-                      class="text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline"
-                    >
-                      Cargar materias del curso
-                    </button>
-                  </div>
-                  <select id="admin-edit-user-course" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-900 dark:text-white">
-                    <option value="">-- Sin curso --</option>
-                    ${this._courses.map((c) => `
-                      <option value="${esc(c.id)}" ${editingUser.course_id === c.id ? 'selected' : ''}>
-                        ${esc(c.name)} (${esc(c.code)})
+                    <option value="">Sin asignar</option>
+                    ${teachers.map((t) => `
+                      <option value="${esc(t.id)}" ${editingCourse && editingCourse.teacher_id === t.id ? 'selected' : ''}>
+                        ${esc(t.full_name || t.email)} (${t.role === 'admin' ? 'Admin' : 'Docente'})
                       </option>
                     `).join('')}
                   </select>
                 </div>
+              ` : ''}
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Descripción (opcional)</label>
+                <input
+                  type="text"
+                  id="course-form-desc"
+                  value="${editingCourse ? esc(editingCourse.description || '') : ''}"
+                  placeholder="Ej: Cuatrimestre 2C 2026"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
 
-                <div>
-                  <label class="block font-mono text-slate-500 mb-2">Materias habilitadas para este usuario</label>
-                  <div class="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-                    ${subjects.map((m) => {
-                      const has = Array.isArray(editingUser.enabled_subjects) && editingUser.enabled_subjects.includes(m.id);
-                      return `
-                        <label class="flex items-center justify-between gap-2 cursor-pointer">
-                          <span class="flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                            <input type="checkbox" name="admin-edit-user-subjects" value="${esc(m.id)}" ${has ? 'checked' : ''} class="rounded text-blue-600" />
-                            <span>${m.icono} ${esc(m.nombre)}</span>
-                          </span>
-                          <span class="font-mono text-[10px] text-slate-500">[${esc(m.codigo)}]</span>
-                        </label>
-                      `;
-                    }).join('')}
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="flex flex-wrap items-center gap-4">
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="course-form-strict"
+                    ${!editingCourse || editingCourse.strict_order !== false ? 'checked' : ''}
+                    class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Orden secuencial obligatorio (Teoría previa → Práctica)</span>
+                </label>
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="course-form-active"
+                    ${!editingCourse || editingCourse.active !== false ? 'checked' : ''}
+                    class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Comisión activa</span>
+                </label>
+              </div>
+              <button type="submit" class="q-btn q-btn-primary text-xs">
+                ${editingCourse ? 'Guardar comisión' : 'Crear comisión'}
+              </button>
+            </div>
+          </form>
+        ` : ''}
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${this._courses.length ? this._courses.map((c) => {
+            const subjId = c.subject_id || (c.default_subjects || [])[0];
+            const cfgMap = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || {});
+            const subj = subjId ? cfgMap[subjId] : null;
+            const strict = c.strict_order !== false;
+            return `
+              <div class="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                      ${subj ? `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-medium text-slate-700 dark:text-slate-300">${esc(subj.nombre)}</span>` : ''}
+                      <span class="px-2 py-0.5 rounded font-mono text-[11px] ${
+                        c.active !== false
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                      }">
+                        ${c.active !== false ? 'Activa' : 'Pausada'}
+                      </span>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900 dark:text-white mt-1.5 truncate">${esc(c.name)}</h3>
+                    ${c.description ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${esc(c.description)}</p>` : ''}
+                  </div>
+                  <button
+                    type="button"
+                    onclick="AdminUI.copiarCodigo('${esc(c.code)}')"
+                    title="Copiar código de invitación"
+                    class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 hover:border-emerald-500 transition-colors shrink-0"
+                  >
+                    <span>${esc(c.code)}</span>
+                    ${this._icon('copy', 'w-3.5 h-3.5')}
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                  <span class="text-slate-600 dark:text-slate-400">
+                    Meta semanal: <strong class="font-mono text-slate-900 dark:text-white">${c.weekly_goal_steps || 10}</strong> pasos
+                  </span>
+                  <button
+                    type="button"
+                    onclick="AdminUI.toggleOrdenSecuencial('${c.id}', ${strict ? 'false' : 'true'})"
+                    class="px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                      strict
+                        ? 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                        : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }"
+                  >
+                    ${this._icon(strict ? 'lock' : 'check', 'w-3 h-3')}
+                    <span>${strict ? 'Orden secuencial activo' : 'Navegación libre'}</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onclick="AdminUI.verAlumnosDeComision('${c.id}')"
+                    class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+                  >
+                    ${this._icon('users', 'w-3.5 h-3.5')}
+                    <span>Ver alumnos</span>
+                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onclick="AdminUI.abrirFormCurso('${c.id}')"
+                      class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onclick="AdminUI.eliminarComision('${c.id}', '${esc(c.name)}')"
+                      class="q-btn q-btn-danger py-1.5 px-2.5 text-xs"
+                      title="Eliminar comisión"
+                    >
+                      ${this._icon('trash', 'w-3.5 h-3.5')}
+                    </button>
                   </div>
                 </div>
-
-                <label class="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-                  <input type="checkbox" id="admin-edit-user-approved" ${editingUser.approved ? 'checked' : ''} class="rounded text-emerald-600" />
-                  <span>Cuenta aprobada / activa</span>
-                </label>
-
-                <div class="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <button type="button" onclick="AdminUI.cerrarModalUsuario()" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-mono">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-mono font-semibold">Guardar Asignación</button>
-                </div>
-              </form>
+              </div>
+            `;
+          }).join('') : `
+            <div class="md:col-span-2 p-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+              Todavía no hay comisiones creadas para tus materias. Creá una con el botón "Nueva comisión".
             </div>
-          </div>
-        ` : ''}
+          `}
+        </div>
       </div>
     `;
+  },
+
+  async guardarComision(event) {
+    event.preventDefault();
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    if (!profile) return;
+
+    const subject_id = document.getElementById('course-form-subject')?.value || null;
+    const name = document.getElementById('course-form-name')?.value || '';
+    const code = document.getElementById('course-form-code')?.value || '';
+    const weekly_goal_steps = parseInt(document.getElementById('course-form-goal')?.value || '10', 10);
+    const description = document.getElementById('course-form-desc')?.value || '';
+    const strict_order = !!document.getElementById('course-form-strict')?.checked;
+    const active = !!document.getElementById('course-form-active')?.checked;
+    const teacherEl = document.getElementById('course-form-teacher');
+    const teacher_id = teacherEl ? (teacherEl.value || null) : undefined;
+
+    const payload = {
+      name,
+      code,
+      description,
+      subject_id,
+      default_subjects: subject_id ? [subject_id] : [],
+      weekly_goal_steps,
+      strict_order,
+      active
+    };
+    if (teacher_id !== undefined) payload.teacher_id = teacher_id;
+
+    try {
+      if (this._editingCourseId) {
+        if (profile.role === 'admin') {
+          await window.DataService.adminUpdateCourse(this._editingCourseId, payload);
+        } else {
+          await window.DataService.teacherUpdateCourse(profile, this._editingCourseId, payload);
+        }
+      } else {
+        if (profile.role === 'admin') {
+          await window.DataService.adminCreateCourse(payload);
+        } else {
+          await window.DataService.teacherCreateCourse(profile, payload);
+        }
+      }
+      this._editingCourseId = null;
+      this._showCourseForm = false;
+      await this.recargarDatosAdmin();
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Comisión guardada',
+          subtitle: 'La configuración de la comisión ya está activa.',
+          tone: 'emerald'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  async toggleOrdenSecuencial(courseId, nextStrict) {
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    if (!profile) return;
+    try {
+      if (profile.role === 'admin') {
+        await window.DataService.adminUpdateCourse(courseId, { strict_order: !!nextStrict });
+      } else {
+        await window.DataService.teacherUpdateCourse(profile, courseId, { strict_order: !!nextStrict });
+      }
+      await this.recargarDatosAdmin();
+      this.renderPanelAdmin();
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  async eliminarComision(courseId, courseName) {
+    const profile = window.AuthUI && window.AuthUI.currentProfile;
+    if (!profile) return;
+    if (!confirm(`¿Seguro que deseás eliminar la comisión "${courseName}"?`)) return;
+
+    try {
+      if (profile.role === 'admin') {
+        await window.DataService.adminDeleteCourse(courseId);
+      } else {
+        await window.DataService.teacherDeleteCourse(profile, courseId);
+      }
+      await this.recargarDatosAdmin();
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'trash',
+          title: 'Comisión eliminada',
+          tone: 'blue'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  _renderStudentsTab(profile, isAdmin, esc) {
+    if (!this._courses.length) {
+      return `
+        <div class="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+          Creá o seleccioná al menos una comisión en "Mis comisiones" para gestionar estudiantes.
+        </div>
+      `;
+    }
+
+    const activeCourseId = this._selectedCourseForStudents || this._courses[0].id;
+    const activeCourse = this._courses.find((c) => c.id === activeCourseId) || this._courses[0];
+    const students = this._studentsByCourse[activeCourse.id] || [];
+
+    return `
+      <div class="space-y-4">
+        <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Comisión seleccionada</label>
+            <select
+              onchange="AdminUI.seleccionarComisionAlumnos(this.value)"
+              class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+            >
+              ${this._courses.map((c) => `
+                <option value="${esc(c.id)}" ${c.id === activeCourse.id ? 'selected' : ''}>${esc(c.name)} (${esc(c.code)})</option>
+              `).join('')}
+            </select>
+          </div>
+
+          <form onsubmit="AdminUI.inscribirAlumnoPorEmail(event, '${activeCourse.id}')" class="flex-1 flex flex-col sm:flex-row gap-2">
+            <div class="flex-1">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Inscribir alumno por correo</label>
+              <input
+                type="email"
+                id="teacher-enroll-email"
+                required
+                placeholder="alumno@unlam.edu.ar"
+                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+            <button type="submit" class="q-btn q-btn-primary text-xs sm:self-end py-2">
+              ${this._icon('plus', 'w-3.5 h-3.5')}
+              <span>Inscribir</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
+              <tr>
+                <th class="px-4 py-3 font-medium">Estudiante</th>
+                <th class="px-4 py-3 font-medium text-right">XP total</th>
+                <th class="px-4 py-3 font-medium text-right">Racha semanal</th>
+                <th class="px-4 py-3 font-medium text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              ${students.length ? students.map((s) => `
+                <tr>
+                  <td class="px-4 py-3">
+                    <div class="font-semibold text-slate-900 dark:text-white">${esc(s.full_name || 'Sin nombre')}</div>
+                    <div class="text-[11px] font-mono text-slate-500">${esc(s.email)}</div>
+                  </td>
+                  <td class="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">${s.xp_total || 0} XP</td>
+                  <td class="px-4 py-3 text-right font-mono">${s.streak_current || 0} sem</td>
+                  <td class="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onclick="AdminUI.quitarAlumnoDeComision('${activeCourse.id}', '${s.user_id}', '${esc(s.full_name || s.email)}')"
+                      class="q-btn q-btn-danger py-1 px-2.5 text-[11px]"
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              `).join('') : `
+                <tr>
+                  <td colspan="4" class="px-4 py-8 text-center text-slate-500">
+                    Todavía no hay estudiantes inscriptos en ${esc(activeCourse.name)}. Compartí el código <code class="font-mono font-semibold">${esc(activeCourse.code)}</code> o inscribilos por correo.
+                  </td>
+                </tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  },
+
+  async inscribirAlumnoPorEmail(event, courseId) {
+    event.preventDefault();
+    const input = document.getElementById('teacher-enroll-email');
+    if (!input) return;
+    try {
+      await window.DataService.teacherEnrollStudentByEmail(courseId, input.value);
+      input.value = '';
+      await this.cargarAlumnosDeComision(courseId);
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Estudiante inscripto',
+          subtitle: 'Ya tiene acceso a las unidades de esta comisión.',
+          tone: 'emerald'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'No se pudo inscribir', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  async quitarAlumnoDeComision(courseId, userId, nombre) {
+    if (!confirm(`¿Quitar a "${nombre}" de esta comisión?`)) return;
+    try {
+      await window.DataService.teacherRemoveStudentFromCourse(courseId, userId);
+      await this.cargarAlumnosDeComision(courseId);
+      this.renderPanelAdmin();
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Estudiante desvinculado de la comisión',
+          tone: 'blue'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
+  },
+
+  _renderSettingsTab(esc) {
+    const s = this._settings || {};
+    const challenges = window.GamificationEngine ? Object.values(window.GamificationEngine.WEEKLY_CHALLENGES) : [];
+    return `
+      <form onsubmit="AdminUI.guardarParametrosGlobales(event)" class="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5 max-w-2xl">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Parámetros semanales y constancia</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Reglas por defecto que aplican a toda la plataforma cuando una comisión no define un valor propio.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Meta semanal por defecto (pasos)</label>
+            <input type="number" min="1" max="100" id="set-weekly-goal" value="${s.weeklyGoalSteps || 10}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Desafío semanal activo</label>
+            <select id="set-challenge" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white">
+              ${challenges.map((c) => `
+                <option value="${esc(c.id)}" ${s.activeChallengeId === c.id ? 'selected' : ''}>${esc(c.titulo)}</option>
+              `).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Costo del escudo (Voltios)</label>
+            <input type="number" min="10" max="500" id="set-freeze-cost" value="${s.freezeCost || 80}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Costo prórroga de rescate (Voltios)</label>
+            <input type="number" min="10" max="500" id="set-rescue-extend-cost" value="${s.rescueExtendCost || 60}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Costo impulso x2 XP (Voltios)</label>
+            <input type="number" min="10" max="500" id="set-double-xp-cost" value="${s.doubleXpCost || 50}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Ventana de recuperación (horas)</label>
+            <input type="number" min="12" max="96" id="set-rescue-hours" value="${s.rescueWindowHours || 48}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Pasos perfectos para recuperar racha</label>
+            <input type="number" min="1" max="15" id="set-rescue-steps" value="${s.rescueStepsRequired || 3}" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white" />
+          </div>
+        </div>
+
+        <button type="submit" class="q-btn q-btn-primary text-xs">
+          Guardar parámetros globales
+        </button>
+      </form>
+    `;
+  },
+
+  async guardarParametrosGlobales(event) {
+    event.preventDefault();
+    const payload = {
+      weeklyGoalSteps: parseInt(document.getElementById('set-weekly-goal')?.value || '10', 10),
+      activeChallengeId: document.getElementById('set-challenge')?.value || 'precision-5',
+      freezeCost: parseInt(document.getElementById('set-freeze-cost')?.value || '80', 10),
+      rescueExtendCost: parseInt(document.getElementById('set-rescue-extend-cost')?.value || '60', 10),
+      doubleXpCost: parseInt(document.getElementById('set-double-xp-cost')?.value || '50', 10),
+      rescueWindowHours: parseInt(document.getElementById('set-rescue-hours')?.value || '48', 10),
+      rescueStepsRequired: parseInt(document.getElementById('set-rescue-steps')?.value || '3', 10)
+    };
+    try {
+      this._settings = await window.DataService.adminUpdateSettings(payload);
+      if (window.GamificationEngine) {
+        window.GamificationEngine.currentSettings = this._settings;
+      }
+      if (window.GamificationUI) {
+        window.GamificationUI.actualizarHUD();
+        window.GamificationUI.showToast({
+          iconName: 'check',
+          title: 'Parámetros actualizados',
+          tone: 'emerald'
+        });
+      }
+    } catch (e) {
+      if (window.GamificationUI) {
+        window.GamificationUI.showToast({ iconName: 'alert', title: 'Error', subtitle: e.message, tone: 'rose' });
+      }
+    }
   }
 };

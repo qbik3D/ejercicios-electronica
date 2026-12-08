@@ -1,36 +1,143 @@
 /* ==========================================================================
-   ESTILOS PERSONALIZADOS - ELECTRÓNICA I INTERACTIVA
+   SISTEMA VISUAL UNIFICADO v4.1 - QBIK CÁTEDRA UNLaM
    ========================================================================== */
 
 :root {
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --secondary: #0ea5e9;
-  --accent: #8b5cf6;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --q-canvas: #f8fafc;
+  --q-surface: #ffffff;
+  --q-elevated: #f1f5f9;
+  --q-border: #e2e8f0;
+  --q-text: #0f172a;
+  --q-muted: #64748b;
+  --q-input: #ffffff;
+}
+
+.dark {
+  --q-canvas: #0b1120;
+  --q-surface: #111827;
+  --q-elevated: #1e293b;
+  --q-border: rgba(148, 163, 184, 0.16);
+  --q-text: #f8fafc;
+  --q-muted: #94a3b8;
+  --q-input: #0f172a;
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--q-canvas);
+  color: var(--q-text);
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Animaciones suaves */
+.font-math,
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.q-surface {
+  background-color: var(--q-surface);
+  border-color: var(--q-border);
+  color: var(--q-text);
+}
+
+.q-elevated {
+  background-color: var(--q-elevated);
+  border-color: var(--q-border);
+  color: var(--q-text);
+}
+
+/* Botones unificados (estética universitaria sobria) */
+.q-btn-primary {
+  background-color: #2563eb;
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.08s ease;
+}
+.q-btn-primary:hover:not(:disabled) { background-color: #1d4ed8; }
+.q-btn-primary:active:not(:disabled) { transform: scale(0.99); }
+.q-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.q-btn-secondary {
+  background-color: var(--q-elevated);
+  color: var(--q-text);
+  border: 1px solid var(--q-border);
+  border-radius: 0.75rem;
+  font-weight: 500;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.q-btn-secondary:hover:not(:disabled) { border-color: #3b82f6; }
+
+.q-btn-success {
+  background-color: #059669;
+  color: #ffffff;
+  border: 1px solid #047857;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+}
+.q-btn-success:hover { background-color: #047857; }
+
+.q-btn-danger {
+  background-color: #e11d48;
+  color: #ffffff;
+  border: 1px solid #be123c;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+}
+.q-btn-danger:hover { background-color: #be123c; }
+
+/* Modo Enfoque / Auth: oculta App Shell (sidebar, header móvil y bottom nav) */
+body.shell-hidden #app-sidebar,
+body.shell-hidden #app-mobile-header,
+body.shell-hidden #app-bottom-nav,
+body.shell-hidden #app-footer {
+  display: none !important;
+}
+
+body.shell-hidden #app-main-wrapper {
+  padding-left: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Animaciones */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Estilo limpio para los diagramas SVG de SchemDraw */
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.animate-slide-in-left {
+  animation: slideInLeft 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(16px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.animate-toast-in {
+  animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Diagramas SVG de SchemDraw */
 .circuit-container svg,
 #vista-ejercicio svg {
-  max-height: 210px;
+  max-height: 220px;
   width: auto;
   max-width: 100%;
   display: block;
@@ -38,26 +145,12 @@ body {
 }
 
 /* Scrollbar estilizada */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: #334155;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.dark ::-webkit-scrollbar-thumb { background: #334155; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
 /* Fórmulas matemáticas de KaTeX */
 .katex-display {
@@ -66,135 +159,120 @@ body {
   overflow-y: hidden;
   padding: 0.25rem 0;
 }
+.katex { max-width: 100%; }
 
-/* Input numérico */
 input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-input[type="number"] {
-  -moz-appearance: textfield;
-}
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; }
 
-/* Transiciones en tarjetas */
-.topic-card {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.topic-card:hover {
-  transform: translateY(-2px);
-}
-
-.exercise-item {
-  transition: all 0.15s ease-in-out;
-}
-
-/* Optimizaciones para dispositivos móviles */
 @media (max-width: 768px) {
   .circuit-container svg,
   #vista-ejercicio svg {
-    max-height: 180px;
+    max-height: 185px;
   }
-
   button, input, select {
     touch-action: manipulation;
   }
 }
 
-/* Animación para el cajón / drawer */
-@keyframes slideInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.animate-slide-in-left {
-  animation: slideInLeft 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes slideUpDrawer {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-drawer {
-  animation: slideUpDrawer 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Evitar desbordes por fórmulas KaTeX en pantallas pequeñas */
-.katex {
-  max-width: 100%;
-}
-
-/* Adaptación del panel de Conceptos Teóricos a Modo Oscuro */
-.dark #panel-teoria {
-  background-color: rgba(15, 23, 42, 0.75) !important;
+/* Adaptación uniforme de contenido teórico embebido (panel y tarjeta previa) en modo oscuro */
+.dark #panel-teoria,
+.dark .teoria-rich-content {
   color: #cbd5e1 !important;
 }
 
+.dark #panel-teoria h1,
+.dark #panel-teoria h2,
+.dark #panel-teoria h3,
 .dark #panel-teoria h4,
-.dark #panel-teoria .text-gray-900 {
+.dark #panel-teoria h5,
+.dark #panel-teoria .text-gray-900,
+.dark #panel-teoria .text-gray-800,
+.dark .teoria-rich-content h1,
+.dark .teoria-rich-content h2,
+.dark .teoria-rich-content h3,
+.dark .teoria-rich-content h4,
+.dark .teoria-rich-content h5,
+.dark .teoria-rich-content .text-gray-900,
+.dark .teoria-rich-content .text-gray-800 {
   color: #f1f5f9 !important;
 }
 
-.dark #panel-teoria strong {
-  color: #e2e8f0 !important;
+.dark #panel-teoria .text-gray-700,
+.dark #panel-teoria .text-gray-600,
+.dark .teoria-rich-content .text-gray-700,
+.dark .teoria-rich-content .text-gray-600 {
+  color: #cbd5e1 !important;
 }
 
-/* Cuadros de fórmulas y callouts en teoría */
+.dark #panel-teoria strong,
+.dark .teoria-rich-content strong {
+  color: #f8fafc !important;
+}
+
 .dark #panel-teoria div[class*="bg-blue-50"],
-.dark #panel-teoria .bg-blue-50 {
+.dark #panel-teoria .bg-blue-50,
+.dark .teoria-rich-content div[class*="bg-blue-50"],
+.dark .teoria-rich-content .bg-blue-50 {
   background-color: rgba(30, 58, 138, 0.25) !important;
-  border-color: rgba(59, 130, 246, 0.5) !important;
+  border-color: rgba(59, 130, 246, 0.45) !important;
   color: #bfdbfe !important;
 }
 
 .dark #panel-teoria div[class*="bg-emerald-50"],
-.dark #panel-teoria .bg-emerald-50 {
+.dark #panel-teoria .bg-emerald-50,
+.dark .teoria-rich-content div[class*="bg-emerald-50"],
+.dark .teoria-rich-content .bg-emerald-50 {
   background-color: rgba(6, 78, 59, 0.25) !important;
-  border-color: rgba(16, 185, 129, 0.5) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
   color: #a7f3d0 !important;
 }
 
+.dark #panel-teoria div[class*="bg-amber-50"],
+.dark #panel-teoria .bg-amber-50,
+.dark .teoria-rich-content div[class*="bg-amber-50"],
+.dark .teoria-rich-content .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.25) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+}
+
 .dark #panel-teoria div[class*="bg-gray-100"],
-.dark #panel-teoria .bg-gray-100 {
-  background-color: rgba(30, 41, 59, 0.6) !important;
-  border: 1px solid rgba(51, 65, 85, 0.6) !important;
+.dark #panel-teoria .bg-gray-100,
+.dark .teoria-rich-content div[class*="bg-gray-100"],
+.dark .teoria-rich-content .bg-gray-100 {
+  background-color: rgba(30, 41, 59, 0.65) !important;
+  border: 1px solid rgba(51, 65, 85, 0.65) !important;
   color: #e2e8f0 !important;
 }
 
-.dark #panel-teoria code {
+.dark #panel-teoria code,
+.dark .teoria-rich-content code {
   background-color: rgba(30, 41, 59, 0.8) !important;
   color: #38bdf8 !important;
 }
 
 /* Estilos de impresión profesional en PDF */
 @media print {
-  /* Ocultar elementos de navegación e interfaz no impresos */
   header,
   footer,
+  nav,
   aside,
+  #app-sidebar,
+  #app-mobile-header,
+  #app-bottom-nav,
+  #app-footer,
   #vista-seleccion-materias,
+  #vista-plan-unidad,
+  #vista-tarjeta-teorica,
   #vista-materia-ejercicios,
   #vista-auth,
   #vista-gamificacion,
   #vista-admin,
   #pwa-install-banner,
   #toast-container,
-  #gamification-hud-portal,
   #backdrop-lista-ejercicios,
-  .print\\:hidden,
+  .print\:hidden,
   button {
     display: none !important;
   }
@@ -205,6 +283,11 @@ input[type="number"] {
     font-size: 11pt !important;
   }
 
+  #app-main-wrapper {
+    padding-left: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
   #vista-compendio-teoria {
     display: block !important;
     max-width: 100% !important;
@@ -212,24 +295,10 @@ input[type="number"] {
     margin: 0 !important;
   }
 
-  .print-page-break {
-    page-break-before: always;
-  }
-
-  .print-avoid-break {
-    page-break-inside: avoid;
-  }
-
-  /* Asegurar buen contraste para fórmulas y diagramas en papel */
-  .katex {
-    color: #000000 !important;
-  }
-
-  .circuit-container svg,
-  svg {
-    max-height: 180px !important;
-    filter: none !important;
-  }
+  .print-page-break { page-break-before: always; }
+  .print-avoid-break { page-break-inside: avoid; }
+  .katex { color: #000000 !important; }
+  .circuit-container svg, svg { max-height: 180px !important; filter: none !important; }
 
   .bg-blue-50, .bg-emerald-50, .bg-gray-100 {
     background-color: #f8fafc !important;
@@ -238,173 +307,52 @@ input[type="number"] {
   }
 }
 
-/* ==========================================================================
-   ESTILOS Y CONTRASTE PARA DIAGRAMAS SVG DEL COMPENDIO TEÓRICO
-   ========================================================================== */
-
-#vista-compendio-teoria svg {
-  max-width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-/* En modo oscuro, asegurar legibilidad y contraste superior en trazos y textos */
+/* Contraste para diagramas SVG del Compendio Teórico */
+#vista-compendio-teoria svg { max-width: 100%; height: auto; overflow: visible; }
 .dark #vista-compendio-teoria svg text[fill="#334155"],
 .dark #vista-compendio-teoria svg text[fill="#1e293b"],
 .dark #vista-compendio-teoria svg text[fill="#0f172a"],
-.dark #vista-compendio-teoria svg text[fill="#1e1b4b"] {
-  fill: #e2e8f0;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#1e1b4b"] { fill: #e2e8f0; }
 .dark #vista-compendio-teoria svg text[fill="#64748b"],
-.dark #vista-compendio-teoria svg text[fill="#475569"] {
-  fill: #94a3b8;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#475569"] { fill: #94a3b8; }
 .dark #vista-compendio-teoria svg path[stroke="#334155"],
 .dark #vista-compendio-teoria svg line[stroke="#334155"],
-.dark #vista-compendio-teoria svg circle[stroke="#334155"] {
-  stroke: #cbd5e1;
-}
-
+.dark #vista-compendio-teoria svg circle[stroke="#334155"] { stroke: #cbd5e1; }
 .dark #vista-compendio-teoria svg line[stroke="#64748b"],
-.dark #vista-compendio-teoria svg path[stroke="#64748b"] {
-  stroke: #94a3b8;
-}
-
-.dark #vista-compendio-teoria svg circle[fill="#334155"] {
-  fill: #e2e8f0;
-}
-
-/* Op-amps y cajas de componentes blancas en modo oscuro */
+.dark #vista-compendio-teoria svg path[stroke="#64748b"] { stroke: #94a3b8; }
+.dark #vista-compendio-teoria svg circle[fill="#334155"] { fill: #e2e8f0; }
 .dark #vista-compendio-teoria svg rect[fill="#ffffff"],
-.dark #vista-compendio-teoria svg polygon[fill="#ffffff"] {
-  fill: #1e293b;
-  stroke: #cbd5e1;
-}
-
-/* Fondos interiores de tarjetas SVG en modo oscuro */
+.dark #vista-compendio-teoria svg polygon[fill="#ffffff"] { fill: #1e293b; stroke: #cbd5e1; }
 .dark #vista-compendio-teoria svg rect[fill="#f8fafc"],
 .dark #vista-compendio-teoria svg rect[fill="#f1f5f9"],
-.dark #vista-compendio-teoria svg rect[fill="#e2e8f0"] {
-  fill: #1e293b;
-  stroke: #334155;
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#eff6ff"] {
-  fill: rgba(30, 58, 138, 0.4);
-  stroke: rgba(59, 130, 246, 0.5);
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#ecfdf5"] {
-  fill: rgba(6, 78, 59, 0.4);
-  stroke: rgba(16, 185, 129, 0.5);
-}
-
+.dark #vista-compendio-teoria svg rect[fill="#e2e8f0"] { fill: #1e293b; stroke: #334155; }
+.dark #vista-compendio-teoria svg rect[fill="#eff6ff"] { fill: rgba(30, 58, 138, 0.4); stroke: rgba(59, 130, 246, 0.5); }
+.dark #vista-compendio-teoria svg rect[fill="#ecfdf5"] { fill: rgba(6, 78, 59, 0.4); stroke: rgba(16, 185, 129, 0.5); }
 .dark #vista-compendio-teoria svg rect[fill="#fef3c7"],
-.dark #vista-compendio-teoria svg rect[fill="#fffbeb"] {
-  fill: rgba(120, 53, 15, 0.35);
-  stroke: rgba(245, 158, 11, 0.6);
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#fdf2f8"] {
-  fill: rgba(157, 23, 77, 0.35);
-  stroke: rgba(236, 72, 153, 0.6);
-}
-
+.dark #vista-compendio-teoria svg rect[fill="#fffbeb"] { fill: rgba(120, 53, 15, 0.35); stroke: rgba(245, 158, 11, 0.6); }
+.dark #vista-compendio-teoria svg rect[fill="#fdf2f8"] { fill: rgba(157, 23, 77, 0.35); stroke: rgba(236, 72, 153, 0.6); }
 .dark #vista-compendio-teoria svg rect[fill="#f3e8ff"],
-.dark #vista-compendio-teoria svg rect[fill="#f5f3ff"] {
-  fill: rgba(88, 28, 135, 0.35);
-  stroke: rgba(139, 92, 246, 0.6);
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#e0e7ff"] {
-  fill: rgba(49, 46, 129, 0.4);
-  stroke: rgba(99, 102, 241, 0.5);
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#fef2f2"] {
-  fill: rgba(127, 29, 29, 0.4);
-  stroke: rgba(239, 68, 68, 0.5);
-}
-
-.dark #vista-compendio-teoria svg rect[fill="#f0fdf4"] {
-  fill: rgba(20, 83, 45, 0.4);
-  stroke: rgba(34, 197, 94, 0.5);
-}
-
-/* Resaltado de textos específicos en modo oscuro */
+.dark #vista-compendio-teoria svg rect[fill="#f5f3ff"] { fill: rgba(88, 28, 135, 0.35); stroke: rgba(139, 92, 246, 0.6); }
+.dark #vista-compendio-teoria svg rect[fill="#e0e7ff"] { fill: rgba(49, 46, 129, 0.4); stroke: rgba(99, 102, 241, 0.5); }
+.dark #vista-compendio-teoria svg rect[fill="#fef2f2"] { fill: rgba(127, 29, 29, 0.4); stroke: rgba(239, 68, 68, 0.5); }
+.dark #vista-compendio-teoria svg rect[fill="#f0fdf4"] { fill: rgba(20, 83, 45, 0.4); stroke: rgba(34, 197, 94, 0.5); }
 .dark #vista-compendio-teoria svg text[fill="#1e40af"],
-.dark #vista-compendio-teoria svg text[fill="#1d4ed8"] {
-  fill: #93c5fd;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#1d4ed8"] { fill: #93c5fd; }
 .dark #vista-compendio-teoria svg text[fill="#047857"],
 .dark #vista-compendio-teoria svg text[fill="#065f46"],
 .dark #vista-compendio-teoria svg text[fill="#059669"],
-.dark #vista-compendio-teoria svg text[fill="#166534"] {
-  fill: #6ee7b7;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#166534"] { fill: #6ee7b7; }
 .dark #vista-compendio-teoria svg text[fill="#b45309"],
 .dark #vista-compendio-teoria svg text[fill="#92400e"],
-.dark #vista-compendio-teoria svg text[fill="#78350f"] {
-  fill: #fcd34d;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#78350f"] { fill: #fcd34d; }
 .dark #vista-compendio-teoria svg text[fill="#be185d"],
 .dark #vista-compendio-teoria svg text[fill="#831843"],
-.dark #vista-compendio-teoria svg text[fill="#9d174d"] {
-  fill: #f472b6;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#9d174d"] { fill: #f472b6; }
 .dark #vista-compendio-teoria svg text[fill="#6b21a8"],
 .dark #vista-compendio-teoria svg text[fill="#7e22ce"],
 .dark #vista-compendio-teoria svg text[fill="#6d28d9"],
-.dark #vista-compendio-teoria svg text[fill="#7c3aed"] {
-  fill: #d8b4fe;
-}
-
+.dark #vista-compendio-teoria svg text[fill="#7c3aed"] { fill: #d8b4fe; }
 .dark #vista-compendio-teoria svg text[fill="#3730a3"],
-.dark #vista-compendio-teoria svg text[fill="#4f46e5"] {
-  fill: #a5b4fc;
-}
-
-.dark #vista-compendio-teoria svg text[fill="#0f766e"] {
-  fill: #5eead4;
-}
-
-.dark #vista-compendio-teoria svg text[fill="#991b1b"] {
-  fill: #fca5a5;
-}
-
-/* ==========================================================================
-   ANIMACIONES PWA, TOASTS Y GAMIFICACIÓN
-   ========================================================================== */
-
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateX(16px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-.animate-toast-in {
-  animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes pulseFlame {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
-
-.animate-pulse-flame {
-  display: inline-block;
-  animation: pulseFlame 2.2s ease-in-out infinite;
-}
-
-
+.dark #vista-compendio-teoria svg text[fill="#4f46e5"] { fill: #a5b4fc; }
+.dark #vista-compendio-teoria svg text[fill="#0f766e"] { fill: #5eead4; }
+.dark #vista-compendio-teoria svg text[fill="#991b1b"] { fill: #fca5a5; }

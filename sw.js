@@ -1,17 +1,17 @@
 /**
- * SERVICE WORKER - QBIK CÁTEDRA INTERACTIVA (PWA)
+ * SERVICE WORKER - QBIK CÁTEDRA UNLaM v4.1 (PWA)
  * Cachea shell, compendios teóricos y bancos de ejercicios para acceso offline.
  */
 
-const CACHE_NAME = 'qbik-catedra-v3.1';
+const CACHE_NAME = 'qbik-catedra-v4.1';
 
 const LOCAL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=3.0',
+  './styles.css?v=4.1',
   './styles.css',
   './manifest.json',
-  './materias.js?v=3.0',
+  './materias.js?v=4.1',
   './materias.js',
   './teoria_e1.js?v=2.4',
   './teoria_tc3.js?v=2.4',
@@ -21,14 +21,16 @@ const LOCAL_ASSETS = [
   './ejercicios_tc3.js',
   './ejercicios_ea1.js',
   './ejercicios_e2.js',
+  './js/icons.js?v=4.1',
   './js/supabase-config.js?v=3.1',
-  './js/data-service.js?v=3.0',
-  './js/gamification.js?v=3.0',
-  './js/pwa.js?v=3.0',
-  './js/auth-ui.js?v=3.0',
-  './js/gamification-ui.js?v=3.0',
-  './js/admin-ui.js?v=3.0',
-  './app.js?v=3.0',
+  './js/data-service.js?v=4.1',
+  './js/sequence.js?v=4.1',
+  './js/gamification.js?v=4.1',
+  './js/pwa.js?v=4.1',
+  './js/auth-ui.js?v=4.1',
+  './js/gamification-ui.js?v=4.1',
+  './js/admin-ui.js?v=4.1',
+  './app.js?v=4.1',
   './logo-hz-dark.png',
   './logo-hz-white.png',
   './icons/icon-192.svg',
@@ -41,9 +43,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then(async (cache) => {
       await Promise.allSettled(
         LOCAL_ASSETS.map((asset) =>
-          cache.add(asset).catch(() => {
-            // Ignora archivos opcionales que aún no existan o fallen en desarrollo
-          })
+          cache.add(asset).catch(() => {})
         )
       );
     }).then(() => self.skipWaiting())
@@ -80,7 +80,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Estrategia para CDNs externos (Tailwind, KaTeX, Supabase JS): Cache-First con actualización en background
   const isCdn = url.origin !== self.location.origin;
   if (isCdn) {
     event.respondWith(
@@ -101,7 +100,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegación HTML: Network-First con fallback a ./index.html
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -120,7 +118,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Assets locales: Stale-While-Revalidate
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(request);
