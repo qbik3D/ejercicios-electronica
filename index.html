@@ -64,7 +64,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos propios v4.1 -->
-  <link rel="stylesheet" href="styles.css?v=4.1">
+  <link rel="stylesheet" href="styles.css?v=4.2">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-blue-600 selection:text-white shell-hidden">
 
@@ -230,8 +230,8 @@
       <div id="home-constancy-strip" class="mt-6"></div>
     </section>
 
-    <!-- VISTA 2: PLAN DE UNIDAD (SECUENCIA ORDENADA TEORÍA -> PRÁCTICA) -->
-    <section id="vista-plan-unidad" class="hidden flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
+    <!-- VISTA 2: PLAN DE UNIDAD Y APUNTES DE CÁTEDRA -->
+    <section id="vista-plan-unidad" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
       <!-- Se inyecta dinámicamente con app.js -->
     </section>
 
@@ -290,39 +290,7 @@
       <section class="w-full flex-1 flex flex-col" id="vista-ejercicio"></section>
     </div>
 
-    <!-- VISTA 5: COMPENDIO TEÓRICO COMPLETO (IMPRIMIBLE PDF) -->
-    <section id="vista-compendio-teoria" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-      <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b q-border">
-        <div>
-          <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
-            <button onclick="volverAlPlanDeUnidad()" class="hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors">
-              ← Volver al plan de unidad
-            </button>
-            <span>/</span>
-            <span>Compendio completo</span>
-          </div>
-          <h2 id="teoria-materia-titulo" class="text-xl sm:text-2xl font-bold tracking-tight">
-            Compendio Teórico y Fórmulas
-          </h2>
-          <p id="teoria-materia-subtitulo" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Síntesis conceptual, deducciones analíticas y relaciones clave de examen.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2 shrink-0 print:hidden">
-          <button onclick="imprimirCompendioPDF()" class="q-btn-primary h-9 px-3.5 text-xs">
-            Imprimir / Guardar PDF
-          </button>
-          <button onclick="volverAlPlanDeUnidad()" class="q-btn-secondary h-9 px-3.5 text-xs">
-            Cerrar
-          </button>
-        </div>
-      </div>
-
-      <div id="contenedor-compendio-articulos" class="space-y-8"></div>
-    </section>
-
-    <!-- VISTA 6: CONSTANCIA Y COMISIONES -->
+    <!-- VISTA 5: CONSTANCIA Y COMISIONES -->
     <section id="vista-gamificacion" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in"></section>
 
     <!-- VISTA 7: PANEL DOCENTE Y ADMINISTRACIÓN -->
@@ -416,7 +384,7 @@
   </div>
 
   <!-- Scripts de Datos y Teoría -->
-  <script src="materias.js?v=4.1"></script>
+  <script src="materias.js?v=4.2"></script>
   <script src="teoria_e1.js?v=2.4"></script>
   <script src="teoria_tc3.js?v=2.4"></script>
   <script src="teoria_ea1.js?v=2.4"></script>
@@ -427,17 +395,17 @@
   <script src="ejercicios_e2.js"></script>
 
   <!-- Capa PWA, Iconos, Secuencia, Auth, Backend y Gamificación -->
-  <script src="js/icons.js?v=4.1"></script>
+  <script src="js/icons.js?v=4.2"></script>
   <script src="js/supabase-config.js?v=3.1"></script>
-  <script src="js/data-service.js?v=4.1"></script>
-  <script src="js/sequence.js?v=4.1"></script>
-  <script src="js/gamification.js?v=4.1"></script>
-  <script src="js/pwa.js?v=4.1"></script>
-  <script src="js/auth-ui.js?v=4.1"></script>
-  <script src="js/gamification-ui.js?v=4.1"></script>
-  <script src="js/admin-ui.js?v=4.1"></script>
+  <script src="js/data-service.js?v=4.2"></script>
+  <script src="js/sequence.js?v=4.2"></script>
+  <script src="js/gamification.js?v=4.2"></script>
+  <script src="js/pwa.js?v=4.2"></script>
+  <script src="js/auth-ui.js?v=4.2"></script>
+  <script src="js/gamification-ui.js?v=4.2"></script>
+  <script src="js/admin-ui.js?v=4.2"></script>
 
   <!-- Lógica principal -->
-  <script src="app.js?v=4.1"></script>
+  <script src="app.js?v=4.2"></script>
 </body>
 </html>

@@ -5,9 +5,11 @@
 
 // Estado global de la aplicación
 const AppState = {
-  vistaActual: 'auth', // 'auth' | 'materias' | 'plan-unidad' | 'tarjeta-teorica' | 'ejercicios' | 'teoria' | 'gamificacion' | 'admin'
+  vistaActual: 'auth', // 'auth' | 'materias' | 'plan-unidad' | 'tarjeta-teorica' | 'ejercicios' | 'gamificacion' | 'admin'
   materiaSeleccionada: 'electronica-1',
   temaSeleccionado: 'cc',
+  tabMateria: 'plan', // 'plan' | 'apuntes'
+  apunteTodasUnidades: false,
   textoBusqueda: '',
   teoriaAbierta: false,
   tarjetaTeoricaActual: null,
@@ -320,14 +322,20 @@ function procesarRutaHash() {
   }
   if (hash.startsWith('#materia=')) {
     const raw = hash.replace('#materia=', '').trim();
-    const parts = raw.split('&unidad=');
-    const materiaId = parts[0];
-    const unidadId = parts[1] || null;
+    const params = new URLSearchParams(raw.replace(/^([^&]+)/, 'id=$1'));
+    const materiaId = params.get('id');
+    const unidadId = params.get('unidad') || null;
+    const tab = params.get('tab') === 'apuntes' ? 'apuntes' : 'plan';
     if (typeof MATERIAS_CONFIG !== 'undefined' && MATERIAS_CONFIG[materiaId]) {
-      if (AppState.materiaSeleccionada === materiaId && AppState.vistaActual === 'teoria') {
+      if (
+        AppState.materiaSeleccionada === materiaId &&
+        AppState.vistaActual === 'plan-unidad' &&
+        AppState.temaSeleccionado === (unidadId || AppState.temaSeleccionado) &&
+        AppState.tabMateria === tab
+      ) {
         return;
       }
-      abrirMateria(materiaId, unidadId);
+      abrirMateria(materiaId, unidadId, tab);
       return;
     }
   }
@@ -535,7 +543,7 @@ function renderizarGridMaterias() {
                 class="text-xs text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-400 font-medium transition-colors inline-flex items-center gap-1"
               >
                 ${_uiIcon('file', 'w-3.5 h-3.5')}
-                <span>Compendio</span>
+                <span>Apuntes</span>
               </button>
               <button
                 type="button"
@@ -553,8 +561,16 @@ function renderizarGridMaterias() {
   }).join('');
 }
 
-// Abrir el Plan de Unidad (Teoría previa -> Práctica secuencial) de una materia
-async function abrirMateria(materiaId, unidadIdOpcional = null) {
+function _syncMateriaHash() {
+  const suffix = AppState.tabMateria === 'apuntes' ? '&tab=apuntes' : '';
+  const targetHash = `materia=${AppState.materiaSeleccionada}&unidad=${AppState.temaSeleccionado}${suffix}`;
+  if (window.location.hash !== `#${targetHash}`) {
+    window.location.hash = targetHash;
+  }
+}
+
+// Abrir la vista unificada de la materia (Plan de unidad | Apuntes)
+async function abrirMateria(materiaId, unidadIdOpcional = null, tabOpcional = 'plan') {
   if (!window.AuthUI || !window.AuthUI.currentProfile) {
     if (window.AuthUI) window.AuthUI.renderAuthView();
     return;
@@ -576,6 +592,8 @@ async function abrirMateria(materiaId, unidadIdOpcional = null) {
 
   AppState.vistaActual = 'plan-unidad';
   AppState.materiaSeleccionada = materiaId;
+  AppState.tabMateria = tabOpcional === 'apuntes' ? 'apuntes' : 'plan';
+  AppState.apunteTodasUnidades = false;
   localStorage.setItem('electronica_materia_activa', materiaId);
 
   const materia = getMateriaConfig();
@@ -600,10 +618,7 @@ async function abrirMateria(materiaId, unidadIdOpcional = null) {
     }
   }
 
-  const targetHash = `materia=${materiaId}&unidad=${AppState.temaSeleccionado}`;
-  if (window.location.hash !== `#${targetHash}`) {
-    window.location.hash = targetHash;
-  }
+  _syncMateriaHash();
 
   window.AuthUI.ocultarTodasLasVistas();
   window.AuthUI.setFocusMode(false);
@@ -619,11 +634,176 @@ async function abrirMateria(materiaId, unidadIdOpcional = null) {
 
 function seleccionarUnidadEnPlan(unidadId) {
   AppState.temaSeleccionado = unidadId;
-  const targetHash = `materia=${AppState.materiaSeleccionada}&unidad=${unidadId}`;
-  if (window.location.hash !== `#${targetHash}`) {
-    window.location.hash = targetHash;
-  }
+  AppState.apunteTodasUnidades = false;
+  _syncMateriaHash();
   renderizarPlanUnidad();
+}
+
+function seleccionarTodasUnidadesApuntes() {
+  AppState.tabMateria = 'apuntes';
+  AppState.apunteTodasUnidades = true;
+  _syncMateriaHash();
+  renderizarPlanUnidad();
+}
+
+function cambiarTabMateria(tab) {
+  AppState.tabMateria = tab === 'apuntes' ? 'apuntes' : 'plan';
+  if (AppState.tabMateria === 'plan') {
+    AppState.apunteTodasUnidades = false;
+  }
+  _syncMateriaHash();
+  renderizarPlanUnidad();
+}
+
+function _renderizarContenidoApuntes(materia, unidadActiva) {
+  const esc = window.escapeHtml || ((s) => String(s || ''));
+  const manual = (typeof MANUALES_TEORIA !== 'undefined' && MANUALES_TEORIA[materia.id])
+    ? MANUALES_TEORIA[materia.id]
+    : null;
+  const banco = getBancoEjerciciosActual();
+  const mostrarTodas = !!AppState.apunteTodasUnidades;
+
+  let htmlBody = '';
+  let sectionsForNav = [];
+
+  if (manual && Array.isArray(manual.unidades) && manual.unidades.length > 0) {
+    const manualUnidades = mostrarTodas
+      ? manual.unidades
+      : manual.unidades.filter((u) => u.id === unidadActiva.id);
+
+    manualUnidades.forEach((mu) => {
+      (mu.secciones || []).forEach((s) => {
+        sectionsForNav.push({ id: `seccion-${s.id}`, titulo: s.titulo });
+      });
+
+      htmlBody += `
+        <section id="apunte-unidad-${mu.id}" class="space-y-4">
+          ${mostrarTodas ? `
+            <div class="pt-2 pb-1 border-b border-slate-200 dark:border-slate-800">
+              <div class="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">Unidad ${mu.numero}</div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">${esc(mu.titulo)}</h3>
+            </div>
+          ` : ''}
+
+          ${(mu.secciones || []).map((sec) => {
+            const parsed = window.SequenceEngine
+              ? window.SequenceEngine._parseSectionHeader(sec.titulo, mu.numero)
+              : { codeLabel: `Apunte ${mu.numero}`, cleanTitle: sec.titulo };
+            return `
+              <article id="seccion-${sec.id}" class="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div class="space-y-1">
+                    <span class="inline-block px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
+                      ${esc(parsed.codeLabel)}
+                    </span>
+                    <h4 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                      ${esc(parsed.cleanTitle)}
+                    </h4>
+                  </div>
+                </div>
+                <div class="teoria-rich-content text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-3">
+                  ${formatearTextoConLatex(sec.contenido)}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
+      `;
+    });
+  } else {
+    // Respaldo coherente para materias sin manual dedicado (ej. EA1, E2)
+    const unidadesObj = mostrarTodas ? (materia.unidades || []) : [unidadActiva];
+    unidadesObj.forEach((u) => {
+      const seq = window.SequenceEngine
+        ? window.SequenceEngine.buildUnitSequence(materia.id, u.id).filter((it) => it.kind === 'theory')
+        : [];
+      if (!seq.length) {
+        const ejs = banco.filter((e) => e.categoria === u.id && e.teoria);
+        ejs.forEach((e, idx) => {
+          seq.push({
+            id: e.id,
+            codeLabel: `Apunte ${u.numero}.${idx + 1}`,
+            title: e.titulo,
+            contentHtml: e.teoria,
+            circuitoSvg: e.circuitoSvg
+          });
+        });
+      }
+      seq.forEach((it) => {
+        sectionsForNav.push({ id: `seccion-${it.id}`, titulo: `${it.codeLabel} · ${it.title}` });
+      });
+
+      htmlBody += `
+        <section id="apunte-unidad-${u.id}" class="space-y-4">
+          ${seq.length ? seq.map((it) => `
+            <article id="seccion-${it.id}" class="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break">
+              <div class="pb-3 border-b border-slate-100 dark:border-slate-800 space-y-1">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
+                  ${esc(it.codeLabel)}
+                </span>
+                <h4 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                  ${formatearTextoConLatex(it.title || '')}
+                </h4>
+              </div>
+              <div class="teoria-rich-content text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-3">
+                ${formatearTextoConLatex(it.contentHtml || '')}
+              </div>
+            </article>
+          `).join('') : `
+            <div class="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500">
+              Esta unidad no tiene apuntes teóricos cargados todavía.
+            </div>
+          `}
+        </section>
+      `;
+    });
+  }
+
+  return `
+    <div class="space-y-5">
+      <!-- Barra de contexto e impresión PDF -->
+      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 text-xs font-medium text-sky-700 dark:text-sky-400">
+              ${_uiIcon('file', 'w-3.5 h-3.5')}
+              <span>${mostrarTodas ? `Apuntes completos · ${esc(materia.nombre)}` : `Apuntes de cátedra · Unidad ${unidadActiva.numero}`}</span>
+            </div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-1">
+              ${mostrarTodas ? 'Desarrollo teórico de toda la asignatura' : esc(unidadActiva.tituloCompleto || unidadActiva.titulo)}
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              ${sectionsForNav.length} ${sectionsForNav.length === 1 ? 'sección teórica' : 'secciones teóricas'} disponibles para lectura e impresión.
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="imprimirCompendioPDF()"
+            class="q-btn q-btn-secondary text-xs shrink-0 self-start sm:self-center print:hidden"
+          >
+            ${_uiIcon('printer', 'w-4 h-4')}
+            <span>Imprimir / Guardar PDF</span>
+          </button>
+        </div>
+
+        ${sectionsForNav.length > 1 ? `
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5 print:hidden">
+            ${sectionsForNav.map((nav) => `
+              <button
+                type="button"
+                onclick="document.getElementById('${nav.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                class="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-sky-500/60 text-xs text-slate-700 dark:text-slate-300 transition-colors text-left"
+              >
+                ${esc(String(nav.titulo || '').replace(/\$/g, ''))}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+
+      ${htmlBody}
+    </div>
+  `;
 }
 
 function renderizarPlanUnidad() {
@@ -636,76 +816,26 @@ function renderizarPlanUnidad() {
   const esc = window.escapeHtml || ((s) => String(s || ''));
   const comision = window.AuthUI ? window.AuthUI.getComisionDeMateria(materia.id) : null;
   const isStrict = window.SequenceEngine ? window.SequenceEngine.isStrictOrderForSubject(materia.id) : true;
+  const esApuntes = AppState.tabMateria === 'apuntes';
 
   if (!unidadActiva) {
     container.innerHTML = `<div class="p-8 text-center text-slate-500 text-sm">Esta materia todavía no tiene unidades publicadas.</div>`;
     return;
   }
 
-  const sequence = window.SequenceEngine
-    ? window.SequenceEngine.getUnitSequenceWithStatus(materia.id, unidadActiva.id, AppState.progresoUsuario)
-    : [];
+  let bodyContentHtml = '';
+  if (esApuntes) {
+    bodyContentHtml = _renderizarContenidoApuntes(materia, unidadActiva);
+  } else {
+    const sequence = window.SequenceEngine
+      ? window.SequenceEngine.getUnitSequenceWithStatus(materia.id, unidadActiva.id, AppState.progresoUsuario)
+      : [];
 
-  const totalItems = sequence.length;
-  const doneItems = sequence.filter((it) => it.status === 'done').length;
-  const unitPct = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
+    const totalItems = sequence.length;
+    const doneItems = sequence.filter((it) => it.status === 'done').length;
+    const unitPct = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
 
-  container.innerHTML = `
-    <div class="space-y-6">
-      <!-- Breadcrumb y contexto institucional -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <button type="button" onclick="volverAMaterias()" class="hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 transition-colors">
-              ${_uiIcon('back', 'w-3.5 h-3.5')}
-              <span>Inicio</span>
-            </button>
-            <span>/</span>
-            <span class="font-mono">${esc(materia.codigo)}</span>
-            ${comision ? `<span>·</span><span class="text-emerald-700 dark:text-emerald-400 font-medium">${esc(comision.name)}</span>` : ''}
-          </div>
-          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-            ${esc(materia.nombre)}
-          </h1>
-        </div>
-
-        <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs self-start">
-          <button
-            type="button"
-            class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs"
-          >
-            Plan de unidad
-          </button>
-          <button
-            type="button"
-            onclick="abrirVistaTeoria()"
-            class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium"
-          >
-            Compendio completo
-          </button>
-        </div>
-      </div>
-
-      <!-- Selector de unidades -->
-      <div class="flex flex-wrap gap-2">
-        ${unidades.map((u) => {
-          const active = u.id === unidadActiva.id;
-          return `
-            <button
-              type="button"
-              onclick="seleccionarUnidadEnPlan('${u.id}')"
-              class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
-                active
-                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
-              }"
-            >
-              Unidad ${u.numero} · ${esc(u.titulo)}
-            </button>
-          `;
-        }).join('')}
-      </div>
-
+    bodyContentHtml = `
       <!-- Cabecera de unidad seleccionada -->
       <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -733,7 +863,7 @@ function renderizarPlanUnidad() {
         </div>
       </div>
 
-      <!-- Secuencia intercalada: Tarjeta Teórica -> Ejercicio -->
+      <!-- Secuencia intercalada: Apunte teórico -> Ejercicio -->
       <div class="space-y-3">
         ${sequence.length ? sequence.map((item, idx) => {
           const isTheory = item.kind === 'theory';
@@ -804,7 +934,7 @@ function renderizarPlanUnidad() {
                   </span>
                 ` : `
                   <span class="q-btn ${isCurrent ? 'q-btn-primary' : 'q-btn-secondary'} text-xs py-1.5 px-3.5">
-                    <span>${isDone ? 'Repasar' : (isTheory ? 'Leer teoría' : 'Resolver')}</span>
+                    <span>${isDone ? 'Repasar' : (isTheory ? 'Leer apunte' : 'Resolver')}</span>
                     ${_uiIcon('arrowRight', 'w-3.5 h-3.5')}
                   </span>
                 `}
@@ -817,8 +947,106 @@ function renderizarPlanUnidad() {
           </div>
         `}
       </div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div class="space-y-6">
+      <!-- Breadcrumb, título y toggle persistente -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <button type="button" onclick="volverAMaterias()" class="hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 transition-colors">
+              ${_uiIcon('back', 'w-3.5 h-3.5')}
+              <span>Inicio</span>
+            </button>
+            <span>/</span>
+            <span class="font-mono">${esc(materia.codigo)}</span>
+            ${comision ? `<span>·</span><span class="text-emerald-700 dark:text-emerald-400 font-medium">${esc(comision.name)}</span>` : ''}
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            ${esc(materia.nombre)}
+          </h1>
+        </div>
+
+        <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs self-start">
+          <button
+            type="button"
+            aria-pressed="${!esApuntes}"
+            onclick="cambiarTabMateria('plan')"
+            class="px-3 py-1.5 rounded-lg transition-colors ${
+              !esApuntes
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+            }"
+          >
+            Plan de unidad
+          </button>
+          <button
+            type="button"
+            aria-pressed="${esApuntes}"
+            onclick="cambiarTabMateria('apuntes')"
+            class="px-3 py-1.5 rounded-lg transition-colors ${
+              esApuntes
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+            }"
+          >
+            Apuntes
+          </button>
+        </div>
+      </div>
+
+      <!-- Selector persistente de unidades -->
+      <div class="flex flex-wrap gap-2 print:hidden">
+        ${unidades.map((u) => {
+          const active = (!AppState.apunteTodasUnidades || !esApuntes) && u.id === unidadActiva.id;
+          return `
+            <button
+              type="button"
+              onclick="seleccionarUnidadEnPlan('${u.id}')"
+              class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                active
+                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+              }"
+            >
+              Unidad ${u.numero} · ${esc(u.titulo)}
+            </button>
+          `;
+        }).join('')}
+        ${esApuntes ? `
+          <button
+            type="button"
+            onclick="seleccionarTodasUnidadesApuntes()"
+            class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+              AppState.apunteTodasUnidades
+                ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+            }"
+          >
+            Todas las unidades
+          </button>
+        ` : ''}
+      </div>
+
+      ${bodyContentHtml}
     </div>
   `;
+
+  try {
+    if (typeof window.renderMathInElement === 'function') {
+      window.renderMathInElement(container, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false
+      });
+    }
+  } catch (e) {
+    console.warn("renderMathInElement error:", e);
+  }
 }
 
 function volverAlPlanDeUnidad() {
@@ -837,11 +1065,7 @@ function volverAlPlanDeUnidad() {
   const vistaPlan = document.getElementById('vista-plan-unidad');
   if (vistaPlan) vistaPlan.classList.remove('hidden');
 
-  const targetHash = `materia=${AppState.materiaSeleccionada}&unidad=${AppState.temaSeleccionado}`;
-  if (window.location.hash !== `#${targetHash}`) {
-    window.location.hash = targetHash;
-  }
-
+  _syncMateriaHash();
   renderizarPlanUnidad();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -949,11 +1173,11 @@ function abrirTarjetaTeorica(item) {
 
         <button
           type="button"
-          onclick="abrirVistaTeoria()"
+          onclick="abrirApuntesEnSeccion('${esc(item.manualSectionId || '')}')"
           class="q-btn q-btn-secondary py-1.5 px-3 text-xs shrink-0"
         >
           ${_uiIcon('file', 'w-3.5 h-3.5')}
-          <span>Compendio completo</span>
+          <span>Ver en apuntes</span>
         </button>
       </div>
 
@@ -961,7 +1185,7 @@ function abrirTarjetaTeorica(item) {
       <article class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
           ${_uiIcon('book', 'w-3.5 h-3.5')}
-          <span>Conceptos necesarios antes de practicar</span>
+          <span>Desarrollo teórico de la unidad</span>
         </div>
 
         <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -981,7 +1205,13 @@ function abrirTarjetaTeorica(item) {
           Volver a la unidad
         </button>
         <button type="button" onclick="completarTarjetaTeorica()" class="q-btn q-btn-primary text-xs sm:text-sm">
-          <span>${item.linkedExerciseId ? 'Marcar como leído y pasar a la práctica' : 'Marcar como leído'}</span>
+          <span>${
+            item.nextItemKind === 'exercise'
+              ? 'Marcar como leído y pasar a la práctica'
+              : (item.nextItemKind === 'theory'
+                ? 'Marcar como leído y continuar'
+                : 'Marcar como leído y volver a la unidad')
+          }</span>
           ${_uiIcon('arrowRight', 'w-4 h-4')}
         </button>
       </div>
@@ -1003,18 +1233,20 @@ function completarTarjetaTeorica() {
     guardarProgreso();
   }
 
-  if (item.linkedExerciseId) {
-    const seq = window.SequenceEngine
-      ? window.SequenceEngine.getUnitSequenceWithStatus(
-          AppState.materiaSeleccionada,
-          AppState.temaSeleccionado,
-          AppState.progresoUsuario
-        )
-      : [];
-    const nextItem = seq.find((it) => it.kind === 'exercise' && it.ejercicioId === item.linkedExerciseId);
-    if (nextItem) {
-      abrirItemSecuencia(AppState.materiaSeleccionada, AppState.temaSeleccionado, nextItem.id);
-      return;
+  if (window.SequenceEngine) {
+    const seq = window.SequenceEngine.getUnitSequenceWithStatus(
+      AppState.materiaSeleccionada,
+      AppState.temaSeleccionado,
+      AppState.progresoUsuario
+    );
+    const updatedItem = seq.find((it) => it.id === item.id);
+    const targetId = (updatedItem && updatedItem.nextItemId) || item.nextItemId;
+    if (targetId) {
+      const nextItem = seq.find((it) => it.id === targetId);
+      if (nextItem && nextItem.accessible) {
+        abrirItemSecuencia(AppState.materiaSeleccionada, AppState.temaSeleccionado, nextItem.id);
+        return;
+      }
     }
   }
 
@@ -1033,7 +1265,9 @@ function repasarTeoriaDesdeEjercicio() {
     ej.categoria || AppState.temaSeleccionado,
     AppState.progresoUsuario
   );
-  const linkedTheory = seq.find((it) => it.kind === 'theory' && it.linkedExerciseId === ej.id);
+  const exItem = seq.find((it) => it.kind === 'exercise' && it.ejercicioId === ej.id);
+  const linkedTheory = (exItem && exItem.linkedTheoryId && seq.find((it) => it.id === exItem.linkedTheoryId))
+    || seq.find((it) => it.kind === 'theory' && (it.linkedExerciseId === ej.id || (Array.isArray(it.linkedExerciseIds) && it.linkedExerciseIds.includes(ej.id))));
   if (linkedTheory) {
     abrirTarjetaTeorica(linkedTheory);
     return;
@@ -1041,12 +1275,9 @@ function repasarTeoriaDesdeEjercicio() {
   abrirVistaTeoria();
 }
 
-// Abrir directo el compendio teórico de una materia desde el portal
+// Abrir directo los apuntes de cátedra de una materia desde el portal
 async function abrirTeoriaDeMateria(materiaId) {
-  await abrirMateria(materiaId);
-  if (window.AuthUI && window.AuthUI.tieneAccesoAMateria(materiaId)) {
-    abrirVistaTeoria();
-  }
+  await abrirMateria(materiaId, null, 'apuntes');
 }
 
 // Volver al Inicio principal de la plataforma
@@ -1084,38 +1315,45 @@ function volverAMaterias(opts = {}) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// Abrir la vista completa de Compendio Teórico para la materia activa
+// Cambiar a la pestaña de Apuntes dentro de la vista unificada de la materia
 function abrirVistaTeoria(skipScrollTop = false) {
   if (!window.AuthUI || !window.AuthUI.currentProfile) {
     if (window.AuthUI) window.AuthUI.renderAuthView();
     return;
   }
 
-  AppState.vistaActual = 'teoria';
+  AppState.vistaActual = 'plan-unidad';
+  AppState.tabMateria = 'apuntes';
+  AppState.tarjetaTeoricaActual = null;
   toggleListaEjerciciosMovil(false);
 
   window.AuthUI.ocultarTodasLasVistas();
   window.AuthUI.setFocusMode(false);
   window.AuthUI.renderNavigation('subjects');
 
-  const vistaTeoria = document.getElementById('vista-compendio-teoria');
-  if (vistaTeoria) vistaTeoria.classList.remove('hidden');
+  const vistaPlan = document.getElementById('vista-plan-unidad');
+  if (vistaPlan) vistaPlan.classList.remove('hidden');
 
-  const materia = getMateriaConfig();
-  const tituloEl = document.getElementById('teoria-materia-titulo');
-  const subtituloEl = document.getElementById('teoria-materia-subtitulo');
-
-  if (tituloEl) {
-    tituloEl.innerHTML = `${_uiIcon('book', 'w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0')} <span>${materia.nombre} — Compendio teórico</span>`;
-  }
-  if (subtituloEl) {
-    subtituloEl.innerText = `${materia.tituloCompleto || materia.nombre} · ${materia.subtitulo || ''}`;
-  }
-
-  renderizarCompendioTeoria();
+  _syncMateriaHash();
+  renderizarPlanUnidad();
   if (!skipScrollTop) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+}
+
+// Saltar desde una tarjeta teórica a su sección dentro de la pestaña Apuntes
+function abrirApuntesEnSeccion(sectionId) {
+  AppState.apunteTodasUnidades = false;
+  abrirVistaTeoria(true);
+  if (!sectionId) return;
+  setTimeout(() => {
+    const el = document.getElementById(`seccion-${sectionId}`) || document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('ring-2', 'ring-sky-500', 'transition-all');
+      setTimeout(() => el.classList.remove('ring-2', 'ring-sky-500'), 2500);
+    }
+  }, 80);
 }
 
 // Alias de retrocompatibilidad
@@ -1123,18 +1361,22 @@ function abrirCompendioTeoria() {
   abrirVistaTeoria();
 }
 
-// Volver desde el compendio teórico al recorrido de la materia
+// Volver al Plan de unidad dentro de la misma vista unificada
 function volverAEjercicios() {
+  AppState.tabMateria = 'plan';
+  AppState.apunteTodasUnidades = false;
   volverAlPlanDeUnidad();
 }
 
-// Lanzar cuadro de diálogo de impresión para generar PDF del compendio
+// Lanzar cuadro de diálogo de impresión para generar PDF de los apuntes
 function imprimirCompendioPDF() {
   window.print();
 }
 
-// Filtrar ejercicios de una unidad específica y abrir el plan de esa unidad
+// Filtrar ejercicios de una unidad específica y permanecer en Plan de unidad
 function filtrarUnidad(unidadId) {
+  AppState.tabMateria = 'plan';
+  AppState.apunteTodasUnidades = false;
   seleccionarUnidadEnPlan(unidadId);
   volverAlPlanDeUnidad();
 }
@@ -1157,213 +1399,39 @@ async function navegarASeccionTeorica(materiaId, seccionOUnidadId) {
     return;
   }
 
-  if (AppState.materiaSeleccionada !== materiaId) {
-    AppState.materiaSeleccionada = materiaId;
-    localStorage.setItem('electronica_materia_activa', materiaId);
-    if (window.location.hash !== `#materia=${materiaId}`) {
-      window.location.hash = `materia=${materiaId}`;
+  let matchingUnitId = null;
+  const manual = typeof MANUALES_TEORIA !== 'undefined' ? MANUALES_TEORIA[materiaId] : null;
+  if (manual && Array.isArray(manual.unidades)) {
+    const byUnit = manual.unidades.find((u) => u.id === seccionOUnidadId);
+    if (byUnit) {
+      matchingUnitId = byUnit.id;
+    } else {
+      const bySec = manual.unidades.find((u) =>
+        Array.isArray(u.secciones) && u.secciones.some((s) => s.id === seccionOUnidadId)
+      );
+      if (bySec) matchingUnitId = bySec.id;
     }
-    await cargarProgreso();
-    actualizarUIHeaderMateria();
   }
 
-  abrirVistaTeoria(true);
+  await abrirMateria(materiaId, matchingUnitId, 'apuntes');
+  if (!matchingUnitId) {
+    AppState.apunteTodasUnidades = true;
+    renderizarPlanUnidad();
+  }
 
-  // Scroll suave al elemento objetivo con compensación del header fijo (h-16 = 64px + margen)
+  // Scroll suave al elemento objetivo dentro de #vista-plan-unidad
   setTimeout(() => {
-    const el = document.getElementById(seccionOUnidadId) 
-            || document.getElementById(`seccion-${seccionOUnidadId}`)
-            || document.getElementById(`compendio-unidad-${seccionOUnidadId}`);
+    const el = document.getElementById(seccionOUnidadId)
+      || document.getElementById(`seccion-${seccionOUnidadId}`)
+      || document.getElementById(`apunte-unidad-${seccionOUnidadId}`);
     if (el) {
-      const headerOffset = 80;
-      const elementPosition = el.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-
-      window.scrollTo({
-        top: Math.max(0, offsetPosition),
-        behavior: 'smooth'
-      });
-
-      el.classList.add('ring-2', 'ring-blue-500', 'ring-offset-4', 'dark:ring-offset-slate-900', 'transition-all');
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('ring-2', 'ring-sky-500', 'transition-all');
       setTimeout(() => {
-        el.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-4', 'dark:ring-offset-slate-900');
+        el.classList.remove('ring-2', 'ring-sky-500');
       }, 3000);
     }
   }, 120);
-}
-
-// Generar dinámicamente todo el contenido conceptual de la materia ordenado por Unidades
-function renderizarCompendioTeoria() {
-  const container = document.getElementById('contenedor-compendio-articulos');
-  if (!container) return;
-
-  const materia = getMateriaConfig();
-  const manual = (typeof MANUALES_TEORIA !== 'undefined' && MANUALES_TEORIA[AppState.materiaSeleccionada]) 
-    ? MANUALES_TEORIA[AppState.materiaSeleccionada] 
-    : null;
-
-  // Si la materia tiene un manual teórico completo y exhaustivo
-  if (manual && manual.unidades && manual.unidades.length > 0) {
-    let htmlTotal = '';
-
-    // Barra de Navegación Rápida / Índice Temático
-    htmlTotal += `
-      <nav class="p-3 sm:p-4 rounded-xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs font-mono print:hidden shadow-xs">
-        <div class="flex items-center justify-between mb-2">
-          <span class="font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>📑</span> Índice Temático Rápido
-          </span>
-          <span class="text-[11px] text-slate-400">Clic para saltar a la unidad</span>
-        </div>
-        <div class="flex flex-wrap gap-1.5 sm:gap-2">
-    `;
-
-    manual.unidades.forEach(u => {
-      htmlTotal += `
-        <button 
-          onclick="document.getElementById('compendio-unidad-${u.id}')?.scrollIntoView({ behavior: 'smooth' })"
-          class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-400 text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1.5 text-xs shadow-2xs"
-        >
-          <span>${u.icono}</span>
-          <span class="font-semibold">Unidad ${u.numero}</span>
-        </button>
-      `;
-    });
-
-    htmlTotal += `
-        </div>
-      </nav>
-    `;
-
-    // Renderizado detallado de cada Unidad del Manual
-    manual.unidades.forEach(unidad => {
-      htmlTotal += `
-        <section id="compendio-unidad-${unidad.id}" class="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-2xl p-5 sm:p-7 shadow-xs print-avoid-break transition-colors">
-          <!-- Encabezado de Unidad -->
-          <div class="flex items-start gap-3.5 pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
-            <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-xl shrink-0">
-              ${unidad.icono}
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Unidad ${unidad.numero}</span>
-                <span class="text-slate-300 dark:text-slate-700">·</span>
-                <span class="text-xs text-slate-500 font-mono">${unidad.secciones.length} secciones exhaustivas</span>
-              </div>
-              <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">
-                ${unidad.titulo}
-              </h3>
-              ${unidad.introduccion ? `
-                <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
-                  ${unidad.introduccion}
-                </p>
-              ` : ''}
-            </div>
-          </div>
-
-          <!-- Secciones Académicas -->
-          <div class="space-y-6">
-      `;
-
-      unidad.secciones.forEach((sec, idxSec) => {
-        htmlTotal += `
-          <article id="seccion-${sec.id}" class="p-4 sm:p-5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-3 print-avoid-break">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800/60 text-xs font-mono text-slate-500 dark:text-slate-400">
-              <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base font-sans tracking-tight">
-                ${sec.titulo}
-              </h4>
-            </div>
-
-            <div class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans space-y-2">
-              ${formatearTextoConLatex(sec.contenido)}
-            </div>
-          </article>
-        `;
-      });
-
-      htmlTotal += `
-          </div>
-        </section>
-      `;
-    });
-
-    container.innerHTML = htmlTotal;
-    return;
-  }
-
-  // Fallback si la materia no cuenta con manual dedicado (se genera a partir de los ejercicios)
-  const banco = getBancoEjerciciosActual();
-  const unidades = materia.unidades || [];
-
-  if (!unidades.length) {
-    container.innerHTML = `<div class="p-8 text-center text-slate-400">No hay contenido conceptual registrado para esta materia.</div>`;
-    return;
-  }
-
-  let htmlTotal = '';
-
-  unidades.forEach((unidad, idxUnidad) => {
-    const ejerciciosUnidad = banco.filter(e => e.categoria === unidad.id);
-
-    htmlTotal += `
-      <section class="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 rounded-2xl p-5 sm:p-6 shadow-sm print-avoid-break">
-        <!-- Encabezado de Unidad -->
-        <div class="flex items-start gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800/80">
-          <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-lg shrink-0">
-            ${unidad.icono}
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Unidad ${unidad.numero}</span>
-              <span class="text-slate-300 dark:text-slate-700">·</span>
-              <span class="text-xs text-slate-500 font-mono">${ejerciciosUnidad.length} temas clave</span>
-            </div>
-            <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">
-              ${unidad.tituloCompleto || unidad.titulo}
-            </h3>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-              ${unidad.descripcion}
-            </p>
-          </div>
-        </div>
-
-        <!-- Módulos teóricos de cada tema -->
-        <div class="space-y-6">
-    `;
-
-    ejerciciosUnidad.forEach((ej, idxEj) => {
-      if (!ej.teoria) return;
-
-      htmlTotal += `
-        <article class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 space-y-2.5 print-avoid-break">
-          <div class="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>Tema ${unidad.numero}.${idxEj + 1}: ${ej.titulo}</span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-200/60 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300">${ej.dificultad}</span>
-          </div>
-
-          <div class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans">
-            ${formatearTextoConLatex(ej.teoria)}
-          </div>
-
-          <!-- Si el ejercicio tiene circuito representativo, se puede ver de apoyo -->
-          ${ej.circuitoSvg ? `
-            <div class="pt-2 flex justify-center overflow-x-auto">
-              <div class="bg-white rounded-lg p-2 border border-slate-200 dark:border-slate-800 inline-block max-h-40">
-                ${ej.circuitoSvg}
-              </div>
-            </div>
-          ` : ''}
-        </article>
-      `;
-    });
-
-    htmlTotal += `
-        </div>
-      </section>
-    `;
-  });
-
-  container.innerHTML = htmlTotal;
 }
 
 // Compatibilidad

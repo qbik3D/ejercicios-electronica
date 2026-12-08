@@ -53,7 +53,6 @@ window.AuthUI = {
       'vista-plan-unidad',
       'vista-tarjeta-teorica',
       'vista-materia-ejercicios',
-      'vista-compendio-teoria',
       'vista-gamificacion',
       'vista-admin'
     ];
