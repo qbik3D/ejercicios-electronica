@@ -169,7 +169,8 @@ as $$
 declare
   v_full_name text;
   v_invite_code text;
-  v_course record;
+  v_course_id uuid := null;
+  v_default_subjects text[] := '{}';
 begin
   v_full_name := nullif(trim(coalesce(new.raw_user_meta_data->>'full_name', '')), '');
   if v_full_name is null then
@@ -179,8 +180,8 @@ begin
   v_invite_code := nullif(upper(trim(coalesce(new.raw_user_meta_data->>'invite_code', ''))), '');
 
   if v_invite_code is not null then
-    select id, default_subjects
-      into v_course
+    select id, coalesce(default_subjects, '{}')
+      into v_course_id, v_default_subjects
       from public.courses
      where active = true
        and upper(trim(code)) = v_invite_code
@@ -201,9 +202,9 @@ begin
     coalesce(new.email, ''),
     v_full_name,
     'student',
-    v_course.id,
-    coalesce(v_course.default_subjects, '{}'),
-    (v_course.id is not null)
+    v_course_id,
+    coalesce(v_default_subjects, '{}'),
+    (v_course_id is not null)
   )
   on conflict (id) do nothing;
 
@@ -224,8 +225,8 @@ security definer
 set search_path = public
 as $$
 begin
-  -- Permitir cambios desde SQL Editor / service_role / admins / RPC controlada de canje de código
-  if current_user in ('postgres', 'supabase_admin', 'service_role')
+  -- Permitir cambios desde SQL Editor (auth.uid() is null), service_role, admins o RPC controlada de canje de código
+  if auth.uid() is null
      or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'
      or coalesce(current_setting('app.allow_invite_update', true), '') = 'on'
      or public.is_admin() then
