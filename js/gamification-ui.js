@@ -95,8 +95,8 @@ window.GamificationUI = {
             ${this._icon('flame', 'w-3.5 h-3.5')}
             <span>${profile.streak_current || 0}s</span>
           </span>
-          <span class="text-slate-300 dark:text-slate-700">·</span>
-          <span class="font-mono text-slate-700 dark:text-slate-300">${profile.xp_total || 0} XP</span>
+          <span class="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
+          <span class="hidden sm:inline font-mono text-slate-700 dark:text-slate-300">${profile.xp_total || 0} XP</span>
         `;
       }
     }
@@ -424,14 +424,14 @@ window.GamificationUI = {
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex overflow-x-auto no-scrollbar gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
           ${tabs.map((t) => {
             const active = this.activeTab === t.id;
             return `
               <button
                 type="button"
                 onclick="GamificationUI.cambiarTab('${t.id}')"
-                class="px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                   active
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -684,12 +684,12 @@ window.GamificationUI = {
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
               <tr>
-                <th class="px-4 py-2.5 font-medium">#</th>
-                <th class="px-4 py-2.5 font-medium">Estudiante</th>
-                <th class="px-4 py-2.5 font-medium">Comisión</th>
-                <th class="px-4 py-2.5 font-medium text-right">XP semanal</th>
-                <th class="px-4 py-2.5 font-medium text-right">XP total</th>
-                <th class="px-4 py-2.5 font-medium text-right">Racha</th>
+                <th class="px-3 sm:px-4 py-2.5 font-medium">#</th>
+                <th class="px-3 sm:px-4 py-2.5 font-medium">Estudiante</th>
+                <th class="hidden md:table-cell px-4 py-2.5 font-medium">Comisión</th>
+                <th class="px-3 sm:px-4 py-2.5 font-medium text-right">XP sem.</th>
+                <th class="hidden sm:table-cell px-4 py-2.5 font-medium text-right">XP total</th>
+                <th class="px-3 sm:px-4 py-2.5 font-medium text-right">Racha</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -697,15 +697,18 @@ window.GamificationUI = {
                 const isMe = r.user_id === profile.id;
                 return `
                   <tr class="${isMe ? 'bg-emerald-500/5 font-semibold' : ''}">
-                    <td class="px-4 py-3 font-mono text-slate-500">${idx + 1}</td>
-                    <td class="px-4 py-3 text-slate-900 dark:text-white">
-                      ${esc(r.full_name)}
-                      ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">Vos</span>' : ''}
+                    <td class="px-3 sm:px-4 py-3 font-mono text-slate-500">${idx + 1}</td>
+                    <td class="px-3 sm:px-4 py-3 text-slate-900 dark:text-white min-w-0">
+                      <div class="truncate">
+                        ${esc(r.full_name)}
+                        ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">Vos</span>' : ''}
+                      </div>
+                      <div class="md:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">${esc(r.course_name)}</div>
                     </td>
-                    <td class="px-4 py-3 text-slate-500 dark:text-slate-400">${esc(r.course_name)}</td>
-                    <td class="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-400">${r.weekly_xp} XP</td>
-                    <td class="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">${r.xp_total} XP</td>
-                    <td class="px-4 py-3 text-right font-mono">${r.streak_current} sem</td>
+                    <td class="hidden md:table-cell px-4 py-3 text-slate-500 dark:text-slate-400">${esc(r.course_name)}</td>
+                    <td class="px-3 sm:px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-400 whitespace-nowrap">${r.weekly_xp} XP</td>
+                    <td class="hidden sm:table-cell px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">${r.xp_total} XP</td>
+                    <td class="px-3 sm:px-4 py-3 text-right font-mono whitespace-nowrap">${r.streak_current} sem</td>
                   </tr>
                 `;
               }).join('') : `

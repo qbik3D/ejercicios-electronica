@@ -250,14 +250,14 @@ window.AdminUI = {
           ` : ''}
         </div>
 
-        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex overflow-x-auto no-scrollbar gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
           ${tabs.map((t) => {
             const active = this.activeTab === t.id;
             return `
               <button
                 type="button"
                 onclick="AdminUI.cambiarTab('${t.id}')"
-                class="px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                   active
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -332,7 +332,78 @@ window.AdminUI = {
           </select>
         </div>
 
-        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+        <!-- Tarjetas móviles (< md) -->
+        <div class="md:hidden space-y-3">
+          ${filtered.length ? filtered.map((u) => {
+            const c = u.course_id ? courseMap[u.course_id] : null;
+            const materiasCount = (u.enabled_subjects || []).length;
+            const isPending = !u.approved && u.role === 'student';
+            return `
+              <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-sm text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+                      <span class="truncate">${esc(u.full_name || 'Sin nombre')}</span>
+                      ${isPending ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">Pendiente</span>' : ''}
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 truncate">${esc(u.email)}</div>
+                  </div>
+                  <div class="shrink-0">${rolePill(u.role)}</div>
+                </div>
+
+                <div class="text-xs text-slate-600 dark:text-slate-400 space-y-1.5">
+                  <div>
+                    <span class="text-slate-400">Comisión:</span>
+                    ${c ? `${esc(c.name)} <span class="font-mono text-slate-400">(${esc(c.code)})</span>` : '<span>Sin comisión base</span>'}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="text-slate-400 mr-1">Materias:</span>
+                    ${u.role === 'admin'
+                      ? '<span class="text-indigo-600 dark:text-indigo-400 font-medium">Todas (Admin)</span>'
+                      : (materiasCount > 0
+                          ? (u.enabled_subjects || []).map((sid) => {
+                              const cfg = typeof MATERIAS_CONFIG !== 'undefined' ? MATERIAS_CONFIG : (window.MATERIAS_CONFIG || {});
+                              const m = cfg[sid];
+                              return `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-700 dark:text-slate-300">${esc(m ? m.codigo : sid)}</span>`;
+                            }).join('')
+                          : '<span class="text-amber-600 dark:text-amber-400">Ninguna</span>'
+                        )
+                    }
+                  </div>
+                  <div class="font-mono text-[11px] text-slate-500">
+                    Constancia: ${u.streak_current || 0}s · ${u.xp_total || 0} XP
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  ${isPending ? `
+                    <button
+                      type="button"
+                      onclick="AdminUI.aprobarRapidoUsuario('${u.id}')"
+                      class="flex-1 q-btn q-btn-success py-1.5 px-3 text-xs justify-center"
+                    >
+                      Aprobar
+                    </button>
+                  ` : ''}
+                  <button
+                    type="button"
+                    onclick="AdminUI.abrirModalUsuario('${u.id}')"
+                    class="flex-1 q-btn q-btn-secondary py-1.5 px-3 text-xs justify-center"
+                  >
+                    Editar rol y materias
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <div class="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+              No se encontraron usuarios con ese criterio.
+            </div>
+          `}
+        </div>
+
+        <!-- Tabla escritorio (>= md) -->
+        <div class="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
               <tr>
@@ -422,7 +493,7 @@ window.AdminUI = {
 
     return `
       <div class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4">
           <div class="flex items-start justify-between gap-3">
             <div>
               <h3 class="text-base font-bold text-slate-900 dark:text-white">${esc(user.full_name || user.email)}</h3>
@@ -974,7 +1045,34 @@ window.AdminUI = {
           </form>
         </div>
 
-        <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+        <!-- Tarjetas móviles (< sm) -->
+        <div class="sm:hidden space-y-3">
+          ${students.length ? students.map((s) => `
+            <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-semibold text-sm text-slate-900 dark:text-white truncate">${esc(s.full_name || 'Sin nombre')}</div>
+                <div class="text-[11px] font-mono text-slate-500 truncate">${esc(s.email)}</div>
+                <div class="text-[11px] font-mono text-slate-600 dark:text-slate-400 mt-1">
+                  ${s.xp_total || 0} XP · ${s.streak_current || 0} sem
+                </div>
+              </div>
+              <button
+                type="button"
+                onclick="AdminUI.quitarAlumnoDeComision('${activeCourse.id}', '${s.user_id}', '${esc(s.full_name || s.email)}')"
+                class="q-btn q-btn-danger py-1.5 px-3 text-xs shrink-0"
+              >
+                Quitar
+              </button>
+            </div>
+          `).join('') : `
+            <div class="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+              Todavía no hay estudiantes inscriptos en ${esc(activeCourse.name)}. Compartí el código <code class="font-mono font-semibold">${esc(activeCourse.code)}</code> o inscribilos por correo.
+            </div>
+          `}
+        </div>
+
+        <!-- Tabla escritorio (>= sm) -->
+        <div class="hidden sm:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500">
               <tr>

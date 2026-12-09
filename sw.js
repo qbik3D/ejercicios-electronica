@@ -1,17 +1,17 @@
 /**
- * SERVICE WORKER - QBIK CÁTEDRA UNLaM v4.2 (PWA)
+ * SERVICE WORKER - QBIK CÁTEDRA UNLaM v4.3 (PWA)
  * Cachea shell, apuntes teóricos y bancos de ejercicios para acceso offline.
  */
 
-const CACHE_NAME = 'qbik-catedra-v4.2';
+const CACHE_NAME = 'qbik-catedra-v4.3';
 
 const LOCAL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4.2',
+  './styles.css?v=4.3',
   './styles.css',
   './manifest.json',
-  './materias.js?v=4.2',
+  './materias.js?v=4.3',
   './materias.js',
   './teoria_e1.js?v=2.4',
   './teoria_tc3.js?v=2.4',
@@ -21,16 +21,16 @@ const LOCAL_ASSETS = [
   './ejercicios_tc3.js',
   './ejercicios_ea1.js',
   './ejercicios_e2.js',
-  './js/icons.js?v=4.2',
+  './js/icons.js?v=4.3',
   './js/supabase-config.js?v=3.1',
-  './js/data-service.js?v=4.2',
-  './js/sequence.js?v=4.2',
-  './js/gamification.js?v=4.2',
-  './js/pwa.js?v=4.2',
-  './js/auth-ui.js?v=4.2',
-  './js/gamification-ui.js?v=4.2',
-  './js/admin-ui.js?v=4.2',
-  './app.js?v=4.2',
+  './js/data-service.js?v=4.3',
+  './js/sequence.js?v=4.3',
+  './js/gamification.js?v=4.3',
+  './js/pwa.js?v=4.3',
+  './js/auth-ui.js?v=4.3',
+  './js/gamification-ui.js?v=4.3',
+  './js/admin-ui.js?v=4.3',
+  './app.js?v=4.3',
   './logo-hz-dark.png',
   './logo-hz-white.png',
   './icons/icon-192.svg',

@@ -22,11 +22,32 @@
   --q-input: #0f172a;
 }
 
+html, body {
+  overflow-x: clip;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--q-canvas);
   color: var(--q-text);
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.q-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+#app-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(4rem + env(safe-area-inset-bottom));
 }
 
 .font-math,
@@ -51,7 +72,23 @@ body {
 }
 
 /* Botones unificados (estética universitaria sobria) */
+.q-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  min-height: 2.35rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .q-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   background-color: #2563eb;
   color: #ffffff;
   border: 1px solid #1d4ed8;
@@ -64,6 +101,10 @@ body {
 .q-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .q-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   background-color: var(--q-elevated);
   color: var(--q-text);
   border: 1px solid var(--q-border);
@@ -74,6 +115,10 @@ body {
 .q-btn-secondary:hover:not(:disabled) { border-color: #3b82f6; }
 
 .q-btn-success {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   background-color: #059669;
   color: #ffffff;
   border: 1px solid #047857;
@@ -84,6 +129,10 @@ body {
 .q-btn-success:hover { background-color: #047857; }
 
 .q-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   background-color: #e11d48;
   color: #ffffff;
   border: 1px solid #be123c;
@@ -173,11 +222,24 @@ input[type="number"] { -moz-appearance: textfield; }
   button, input, select {
     touch-action: manipulation;
   }
+  .teoria-rich-content table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+  .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 /* Adaptación uniforme de contenido teórico embebido (panel, tarjeta y apuntes) en claro y oscuro */
 .teoria-rich-content {
   font-family: var(--font-ui);
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .teoria-rich-content h1,

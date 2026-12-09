@@ -227,6 +227,9 @@ function actualizarLogosYIconoTema() {
   const sidebarLogoutIcon = document.getElementById('sidebar-logout-icon');
   if (sidebarLogoutIcon) sidebarLogoutIcon.innerHTML = _uiIcon('logout', 'w-4 h-4');
 
+  const mobileLogoutIcon = document.getElementById('mobile-logout-icon');
+  if (mobileLogoutIcon) mobileLogoutIcon.innerHTML = _uiIcon('logout', 'w-4 h-4');
+
   const btnToggle = document.getElementById('btn-theme-toggle');
   if (btnToggle) {
     btnToggle.title = isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
@@ -401,7 +404,7 @@ function renderizarGridMaterias() {
 
       continueHero.classList.remove('hidden');
       continueHero.innerHTML = `
-        <div class="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div class="p-4 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
           <div class="space-y-2 min-w-0">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 font-medium">
@@ -418,18 +421,18 @@ function renderizarGridMaterias() {
               <strong class="text-slate-800 dark:text-slate-200">${esc(item.codeLabel)} — ${titlePlain}</strong>
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full lg:w-auto">
             <button
               type="button"
               onclick="abrirMateria('${mat.id}', '${unidad.id}')"
-              class="q-btn q-btn-secondary text-xs"
+              class="q-btn q-btn-secondary text-xs w-full sm:w-auto justify-center"
             >
               Ver plan de unidad
             </button>
             <button
               type="button"
               onclick="abrirItemSecuencia('${mat.id}', '${unidad.id}', '${item.id}')"
-              class="q-btn q-btn-primary text-xs sm:text-sm"
+              class="q-btn q-btn-primary text-xs sm:text-sm w-full sm:w-auto justify-center"
             >
               ${_uiIcon(isTheory ? 'book' : 'play', 'w-4 h-4')}
               <span>${isTheory ? 'Leer tarjeta teórica' : 'Comenzar ejercicio'}</span>
@@ -499,7 +502,7 @@ function renderizarGridMaterias() {
 
     return `
       <div
-        class="border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-white dark:bg-slate-900 rounded-xl p-5 shadow-xs transition-colors flex flex-col justify-between cursor-pointer group"
+        class="border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-5 shadow-xs transition-colors flex flex-col justify-between cursor-pointer group"
         onclick="abrirMateria('${materia.id}')"
       >
         <div>
@@ -655,6 +658,11 @@ function cambiarTabMateria(tab) {
   renderizarPlanUnidad();
 }
 
+function _tituloUnidadLimpio(u) {
+  const raw = String((u && u.titulo) || '').trim();
+  return raw.replace(/^Unidad\s*\d+\s*[:·-]\s*/i, '').trim() || raw;
+}
+
 function _renderizarContenidoApuntes(materia, unidadActiva) {
   const esc = window.escapeHtml || ((s) => String(s || ''));
   const manual = (typeof MANUALES_TEORIA !== 'undefined' && MANUALES_TEORIA[materia.id])
@@ -690,7 +698,7 @@ function _renderizarContenidoApuntes(materia, unidadActiva) {
               ? window.SequenceEngine._parseSectionHeader(sec.titulo, mu.numero)
               : { codeLabel: `Apunte ${mu.numero}`, cleanTitle: sec.titulo };
             return `
-              <article id="seccion-${sec.id}" class="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break">
+              <article id="seccion-${sec.id}" class="p-4 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break min-w-0 overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div class="space-y-1">
                     <span class="inline-block px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
@@ -736,7 +744,7 @@ function _renderizarContenidoApuntes(materia, unidadActiva) {
       htmlBody += `
         <section id="apunte-unidad-${u.id}" class="space-y-4">
           ${seq.length ? seq.map((it) => `
-            <article id="seccion-${it.id}" class="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break">
+            <article id="seccion-${it.id}" class="p-4 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 print-avoid-break min-w-0 overflow-hidden">
               <div class="pb-3 border-b border-slate-100 dark:border-slate-800 space-y-1">
                 <span class="inline-block px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
                   ${esc(it.codeLabel)}
@@ -762,7 +770,7 @@ function _renderizarContenidoApuntes(materia, unidadActiva) {
   return `
     <div class="space-y-5">
       <!-- Barra de contexto e impresión PDF -->
-      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+      <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2 text-xs font-medium text-sky-700 dark:text-sky-400">
@@ -926,14 +934,14 @@ function renderizarPlanUnidad() {
                 </div>
               </div>
 
-              <div class="shrink-0 self-end sm:self-center">
+              <div class="shrink-0 self-stretch sm:self-center">
                 ${isLocked ? `
-                  <span class="inline-flex items-center gap-1.5 text-xs text-slate-400 font-medium px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+                  <span class="inline-flex items-center justify-center gap-1.5 text-xs text-slate-400 font-medium px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800/80 w-full sm:w-auto">
                     ${_uiIcon('lock', 'w-3.5 h-3.5')}
                     <span>Bloqueado</span>
                   </span>
                 ` : `
-                  <span class="q-btn ${isCurrent ? 'q-btn-primary' : 'q-btn-secondary'} text-xs py-1.5 px-3.5">
+                  <span class="q-btn ${isCurrent ? 'q-btn-primary' : 'q-btn-secondary'} text-xs py-2 px-3.5 w-full sm:w-auto justify-center">
                     <span>${isDone ? 'Repasar' : (isTheory ? 'Leer apunte' : 'Resolver')}</span>
                     ${_uiIcon('arrowRight', 'w-3.5 h-3.5')}
                   </span>
@@ -969,12 +977,12 @@ function renderizarPlanUnidad() {
           </h1>
         </div>
 
-        <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs self-start">
+        <div class="w-full sm:w-auto grid grid-cols-2 sm:inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs self-start">
           <button
             type="button"
             aria-pressed="${!esApuntes}"
             onclick="cambiarTabMateria('plan')"
-            class="px-3 py-1.5 rounded-lg transition-colors ${
+            class="px-3 py-2 sm:py-1.5 rounded-lg transition-colors text-center ${
               !esApuntes
                 ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -986,7 +994,7 @@ function renderizarPlanUnidad() {
             type="button"
             aria-pressed="${esApuntes}"
             onclick="cambiarTabMateria('apuntes')"
-            class="px-3 py-1.5 rounded-lg transition-colors ${
+            class="px-3 py-2 sm:py-1.5 rounded-lg transition-colors text-center ${
               esApuntes
                 ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -998,20 +1006,20 @@ function renderizarPlanUnidad() {
       </div>
 
       <!-- Selector persistente de unidades -->
-      <div class="flex flex-wrap gap-2 print:hidden">
+      <div class="flex overflow-x-auto no-scrollbar gap-2 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap print:hidden">
         ${unidades.map((u) => {
           const active = (!AppState.apunteTodasUnidades || !esApuntes) && u.id === unidadActiva.id;
           return `
             <button
               type="button"
               onclick="seleccionarUnidadEnPlan('${u.id}')"
-              class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+              class="shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
                 active
                   ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
               }"
             >
-              Unidad ${u.numero} · ${esc(u.titulo)}
+              Unidad ${u.numero} · ${esc(_tituloUnidadLimpio(u))}
             </button>
           `;
         }).join('')}
@@ -1019,7 +1027,7 @@ function renderizarPlanUnidad() {
           <button
             type="button"
             onclick="seleccionarTodasUnidadesApuntes()"
-            class="px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+            class="shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
               AppState.apunteTodasUnidades
                 ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
@@ -1149,9 +1157,9 @@ function abrirTarjetaTeorica(item) {
   const contentHtml = formatearTextoConLatex(item.contentHtml || '');
 
   container.innerHTML = `
-    <div class="max-w-3xl mx-auto pb-28 space-y-6 animate-fade-in">
+    <div class="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-32 space-y-5 animate-fade-in">
       <!-- Barra superior Focus Mode -->
-      <div class="flex items-center justify-between gap-3 py-2 border-b border-slate-200 dark:border-slate-800">
+      <div class="sticky top-0 z-30 -mx-4 px-4 sm:mx-0 sm:px-0 py-2.5 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -1177,12 +1185,13 @@ function abrirTarjetaTeorica(item) {
           class="q-btn q-btn-secondary py-1.5 px-3 text-xs shrink-0"
         >
           ${_uiIcon('file', 'w-3.5 h-3.5')}
-          <span>Ver en apuntes</span>
+          <span class="sm:hidden">Apuntes</span>
+          <span class="hidden sm:inline">Ver en apuntes</span>
         </button>
       </div>
 
       <!-- Tarjeta Teórica -->
-      <article class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+      <article class="p-4 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 min-w-0 overflow-hidden">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium">
           ${_uiIcon('book', 'w-3.5 h-3.5')}
           <span>Desarrollo teórico de la unidad</span>
@@ -1199,12 +1208,12 @@ function abrirTarjetaTeorica(item) {
     </div>
 
     <!-- Barra inferior fija de confirmación -->
-    <div class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-4 py-3.5">
-      <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onclick="volverAlPlanDeUnidad()" class="q-btn q-btn-secondary text-xs">
+    <div class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-4 pt-3 q-safe-bottom">
+      <div class="max-w-3xl mx-auto flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2">
+        <button type="button" onclick="volverAlPlanDeUnidad()" class="hidden sm:inline-flex q-btn q-btn-secondary text-xs">
           Volver a la unidad
         </button>
-        <button type="button" onclick="completarTarjetaTeorica()" class="q-btn q-btn-primary text-xs sm:text-sm">
+        <button type="button" onclick="completarTarjetaTeorica()" class="q-btn q-btn-primary text-xs sm:text-sm w-full sm:w-auto min-h-[44px] justify-center">
           <span>${
             item.nextItemKind === 'exercise'
               ? 'Marcar como leído y pasar a la práctica'
@@ -1859,10 +1868,10 @@ function renderizarDetalleEjercicio() {
   }
 
   container.innerHTML = `
-    <div class="max-w-6xl mx-auto pb-28 space-y-5 animate-fade-in">
+    <div class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-40 sm:pb-32 space-y-4 sm:space-y-5 animate-fade-in">
       <!-- Barra superior de Focus Mode -->
-      <div class="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-slate-200 dark:border-slate-800">
-        <div class="flex items-center gap-3 min-w-0">
+      <div class="sticky top-0 z-30 -mx-4 px-4 sm:mx-0 sm:px-0 py-2.5 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
           <button
             type="button"
             onclick="volverAlPlanDeUnidad()"
@@ -1875,15 +1884,15 @@ function renderizarDetalleEjercicio() {
             <div class="text-xs text-slate-500 dark:text-slate-400 truncate">
               ${esc(materia.nombre)} · Unidad ${configUnidad.numero}
             </div>
-            <div class="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200">
+            <div class="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 truncate">
               Problema ${numeroEjercicio} · ${esc(ejercicio.dificultad || '')}
-              ${ejercicioCompletado ? '<span class="ml-2 text-emerald-600 dark:text-emerald-400">· Resuelto</span>' : ''}
+              ${ejercicioCompletado ? '<span class="ml-1.5 text-emerald-600 dark:text-emerald-400">· Resuelto</span>' : ''}
             </div>
           </div>
         </div>
 
         <!-- Barra segmentada de pasos -->
-        <div class="flex items-center gap-1.5 flex-1 max-w-xs px-2">
+        <div class="order-3 sm:order-none w-full sm:w-auto sm:flex-1 sm:max-w-xs flex items-center gap-1.5 pt-0.5 sm:pt-0 sm:px-2">
           ${ejercicio.pasos.map((p, idx) => {
             const pasoCompletado = datosProgreso.pasosCompletados.includes(p.id);
             const esActivo = idx === AppState.pasoActualIndex;
@@ -1904,19 +1913,21 @@ function renderizarDetalleEjercicio() {
           }).join('')}
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onclick="repasarTeoriaDesdeEjercicio()"
-            class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+            class="q-btn q-btn-secondary py-1.5 px-2.5 sm:px-3 text-xs"
+            title="Repasar teoría"
           >
             ${_uiIcon('book', 'w-3.5 h-3.5')}
             <span class="hidden sm:inline">Repasar teoría</span>
+            <span class="sm:hidden">Teoría</span>
           </button>
           <button
             type="button"
             onclick="toggleListaEjerciciosMovil()"
-            class="q-btn q-btn-secondary py-1.5 px-3 text-xs"
+            class="q-btn q-btn-secondary py-1.5 px-2.5 sm:px-3 text-xs"
           >
             <span>Índice</span>
           </button>
@@ -1927,10 +1938,10 @@ function renderizarDetalleEjercicio() {
       <div id="gamification-rescue-exercise-banner" class="hidden"></div>
 
       <!-- Split View: Enunciado + Circuito vs Consigna activa -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         <!-- Columna izquierda -->
-        <div class="lg:col-span-6 space-y-4">
-          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="lg:col-span-6 space-y-4 min-w-0">
+          <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
               ${formatearTextoConLatex(ejercicio.titulo)}
             </h1>
@@ -1940,7 +1951,7 @@ function renderizarDetalleEjercicio() {
           </div>
 
           ${ejercicio.circuitoSvg ? `
-            <div class="p-4 rounded-2xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-x-auto shadow-xs">
+            <div class="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-x-auto shadow-xs">
               ${ejercicio.circuitoSvg}
             </div>
           ` : ''}
@@ -1950,7 +1961,7 @@ function renderizarDetalleEjercicio() {
               <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2.5">Datos del circuito</div>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
                 ${datosArray.map(d => `
-                  <div class="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                  <div class="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 min-w-0 break-words">
                     <span class="text-slate-500 dark:text-slate-400">${renderLatex(d.clave)} = </span>
                     <span class="text-slate-900 dark:text-white font-semibold">${formatearTextoConLatex(d.valor)}</span>
                   </div>
@@ -1961,8 +1972,8 @@ function renderizarDetalleEjercicio() {
         </div>
 
         <!-- Columna derecha -->
-        <div class="lg:col-span-6 space-y-4">
-          <div class="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+        <div class="lg:col-span-6 space-y-4 min-w-0">
+          <div class="p-4 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
             <div class="flex items-center justify-between text-xs font-mono">
               <span class="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
                 Paso ${AppState.pasoActualIndex + 1} de ${totalPasos}
@@ -2063,15 +2074,15 @@ function renderizarDetalleEjercicio() {
     </div>
 
     <!-- Sticky Validation Footer -->
-    <div class="fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur px-4 py-3.5 transition-colors ${footerBg}">
-      <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur px-4 pt-3 q-safe-bottom transition-colors ${footerBg}">
+      <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div class="min-w-0">${feedbackText}</div>
-        <div class="flex items-center gap-2.5 shrink-0 justify-end">
+        <div class="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-end">
           ${!yaCompletadoEstePaso ? `
             <button
               type="button"
               onclick="verificarRespuesta('${pasoActual.id}')"
-              class="q-btn q-btn-primary text-xs sm:text-sm"
+              class="q-btn q-btn-primary text-xs sm:text-sm w-full sm:w-auto min-h-[44px] justify-center"
             >
               <span>Comprobar respuesta</span>
             </button>
@@ -2079,7 +2090,7 @@ function renderizarDetalleEjercicio() {
             <button
               type="button"
               onclick="irAlSiguientePaso()"
-              class="q-btn q-btn-success text-xs sm:text-sm"
+              class="q-btn q-btn-success text-xs sm:text-sm w-full sm:w-auto min-h-[44px] justify-center"
             >
               <span>${AppState.pasoActualIndex < totalPasos - 1 ? 'Siguiente paso' : 'Finalizar ejercicio'}</span>
               ${_uiIcon('arrowRight', 'w-4 h-4')}

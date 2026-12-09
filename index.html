@@ -64,7 +64,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos propios v4.1 -->
-  <link rel="stylesheet" href="styles.css?v=4.2">
+  <link rel="stylesheet" href="styles.css?v=4.3">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-blue-600 selection:text-white shell-hidden">
 
@@ -125,12 +125,12 @@
   </aside>
 
   <!-- HEADER COMPACTO MÓVIL (App Shell < 1024px) -->
-  <header id="app-mobile-header" class="lg:hidden sticky top-0 z-30 h-14 px-4 q-surface border-b flex items-center justify-between gap-2 backdrop-blur-sm">
-    <button type="button" onclick="if (AuthUI.currentProfile) { volverAMaterias(); }" class="flex items-center gap-2 shrink-0 focus:outline-none">
-      <img id="header-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-6 w-auto">
+  <header id="app-mobile-header" class="lg:hidden sticky top-0 z-30 h-14 px-3 q-surface border-b flex items-center justify-between gap-2 backdrop-blur-sm">
+    <button type="button" onclick="if (AuthUI.currentProfile) { volverAMaterias(); }" class="flex items-center gap-2 min-w-0 shrink-0 focus:outline-none">
+      <img id="header-logo-img" src="logo-hz-dark.png" alt="Qbik" class="h-5 sm:h-6 w-auto">
     </button>
 
-    <div class="flex items-center gap-2 text-xs">
+    <div class="flex items-center gap-1.5 text-xs shrink-0">
       <span
         id="offline-badge"
         class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-medium"
@@ -142,16 +142,16 @@
       <button
         id="header-gamification-pill"
         onclick="GamificationUI.abrirVistaGamificacion()"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg q-elevated border font-medium"
+        class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg q-elevated border font-medium h-9"
         title="Constancia y comisiones"
       >
-        <span>0 sem.</span>
+        <span>0s</span>
       </button>
 
       <button
         id="btn-install-pwa"
         onclick="PwaManager.promptInstall()"
-        class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium"
+        class="hidden items-center gap-1 px-2 py-1 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium h-9"
       >
         <span>Instalar</span>
       </button>
@@ -159,7 +159,7 @@
       <button
         id="btn-theme-toggle"
         onclick="toggleTheme()"
-        class="p-1.5 rounded-lg q-elevated border text-slate-600 dark:text-slate-300"
+        class="w-9 h-9 inline-flex items-center justify-center rounded-lg q-elevated border text-slate-600 dark:text-slate-300 shrink-0"
         aria-label="Cambiar tema claro u oscuro"
       >
         <span id="theme-toggle-icon"></span>
@@ -168,21 +168,22 @@
       <button
         id="btn-logout-mobile"
         onclick="AuthUI.logout()"
-        class="px-2 py-1.5 rounded-lg q-elevated border text-slate-500 hover:text-rose-500 font-medium"
+        class="w-9 h-9 inline-flex items-center justify-center rounded-lg q-elevated border text-slate-500 hover:text-rose-500 shrink-0"
+        aria-label="Cerrar sesión"
         title="Cerrar sesión"
       >
-        Salir
+        <span id="mobile-logout-icon"></span>
       </button>
     </div>
   </header>
 
   <!-- BOTTOM NAVIGATION BAR MÓVIL (< 1024px) -->
-  <nav id="app-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 px-2 q-surface border-t grid grid-cols-4 items-center">
+  <nav id="app-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 px-1 q-surface border-t grid items-stretch">
     <!-- Renderizada por AuthUI.renderNavigation() -->
   </nav>
 
   <!-- CONTENEDOR PRINCIPAL -->
-  <div id="app-main-wrapper" class="flex-1 flex flex-col min-w-0 lg:pl-60 pb-16 lg:pb-0 transition-all">
+  <div id="app-main-wrapper" class="flex-1 flex flex-col min-w-0 lg:pl-60 pb-20 lg:pb-0 overflow-x-clip transition-all">
 
     <!-- VISTA 0: ACCESO ACADÉMICO (LOGIN / REGISTRO) -->
     <section id="vista-auth" class="hidden flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 animate-fade-in">
@@ -312,7 +313,7 @@
   </div>
 
   <!-- Contenedor de notificaciones -->
-  <div id="toast-container" class="fixed top-16 right-4 z-[60] flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-16 left-4 right-4 sm:left-auto sm:right-4 z-[60] flex flex-col gap-2 sm:max-w-sm pointer-events-none"></div>
 
   <!-- Banner flotante PWA -->
   <div id="pwa-install-banner" class="hidden fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-40 q-surface border rounded-2xl p-4 shadow-2xl animate-fade-in">
@@ -384,7 +385,7 @@
   </div>
 
   <!-- Scripts de Datos y Teoría -->
-  <script src="materias.js?v=4.2"></script>
+  <script src="materias.js?v=4.3"></script>
   <script src="teoria_e1.js?v=2.4"></script>
   <script src="teoria_tc3.js?v=2.4"></script>
   <script src="teoria_ea1.js?v=2.4"></script>
@@ -395,17 +396,17 @@
   <script src="ejercicios_e2.js"></script>
 
   <!-- Capa PWA, Iconos, Secuencia, Auth, Backend y Gamificación -->
-  <script src="js/icons.js?v=4.2"></script>
+  <script src="js/icons.js?v=4.3"></script>
   <script src="js/supabase-config.js?v=3.1"></script>
-  <script src="js/data-service.js?v=4.2"></script>
-  <script src="js/sequence.js?v=4.2"></script>
-  <script src="js/gamification.js?v=4.2"></script>
-  <script src="js/pwa.js?v=4.2"></script>
-  <script src="js/auth-ui.js?v=4.2"></script>
-  <script src="js/gamification-ui.js?v=4.2"></script>
-  <script src="js/admin-ui.js?v=4.2"></script>
+  <script src="js/data-service.js?v=4.3"></script>
+  <script src="js/sequence.js?v=4.3"></script>
+  <script src="js/gamification.js?v=4.3"></script>
+  <script src="js/pwa.js?v=4.3"></script>
+  <script src="js/auth-ui.js?v=4.3"></script>
+  <script src="js/gamification-ui.js?v=4.3"></script>
+  <script src="js/admin-ui.js?v=4.3"></script>
 
   <!-- Lógica principal -->
-  <script src="app.js?v=4.2"></script>
+  <script src="app.js?v=4.3"></script>
 </body>
 </html>

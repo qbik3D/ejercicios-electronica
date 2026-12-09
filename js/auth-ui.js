@@ -316,29 +316,27 @@ window.AuthUI = {
     }
 
     if (bottomNav) {
-      bottomNav.innerHTML = `
-        <div class="grid h-full" style="grid-template-columns: repeat(${items.length}, minmax(0, 1fr));">
-          ${items
-            .map((item) => {
-              const isActive = item.id === activeTab;
-              return `
-                <button
-                  type="button"
-                  onclick="${item.onclick}"
-                  class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                    isActive
-                      ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }"
-                >
-                  ${this._icon(item.icon, 'w-5 h-5')}
-                  <span class="truncate max-w-full px-1">${window.escapeHtml(item.mobileLabel)}</span>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
-      `;
+      bottomNav.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
+      bottomNav.innerHTML = items
+        .map((item) => {
+          const isActive = item.id === activeTab;
+          return `
+            <button
+              type="button"
+              onclick="${item.onclick}"
+              class="relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-w-0 h-full px-1 transition-colors ${
+                isActive
+                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }"
+            >
+              ${isActive ? '<span class="absolute top-0 w-8 h-0.5 rounded-full bg-emerald-500"></span>' : ''}
+              ${this._icon(item.icon, 'w-5 h-5 shrink-0')}
+              <span class="truncate max-w-full">${window.escapeHtml(item.mobileLabel)}</span>
+            </button>
+          `;
+        })
+        .join('');
     }
   },
 
@@ -367,11 +365,24 @@ window.AuthUI = {
     const esc = window.escapeHtml;
 
     container.innerHTML = `
-      <div class="min-h-[82vh] flex flex-col justify-center py-6">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <!-- Columna izquierda: Identidad institucional y propuesta pedagógica -->
-          <div class="lg:col-span-7 space-y-6">
-            <div class="flex flex-wrap items-center gap-3">
+      <div class="min-h-0 lg:min-h-[82vh] flex flex-col justify-center py-4 sm:py-6 space-y-5 lg:space-y-0">
+        <!-- Marca compacta visible arriba del formulario en móvil -->
+        <div class="flex lg:hidden flex-wrap items-center justify-between gap-2">
+          <img src="${logoSrc}" alt="Qbik Cátedra" class="h-8 w-auto object-contain" />
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+            isDemo
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+          }">
+            ${this._icon(isDemo ? 'alert' : 'check', 'w-3.5 h-3.5')}
+            <span>${isDemo ? 'Modo Demo' : 'UNLaM'}</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          <!-- Columna izquierda en desktop (debajo en móvil): Identidad institucional y propuesta pedagógica -->
+          <div class="order-2 lg:order-1 lg:col-span-7 space-y-5">
+            <div class="hidden lg:flex flex-wrap items-center gap-3">
               <img src="${logoSrc}" alt="Qbik Cátedra" class="h-10 w-auto object-contain" />
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
                 isDemo
@@ -477,9 +488,9 @@ window.AuthUI = {
             ` : ''}
           </div>
 
-          <!-- Columna derecha: Formulario de ingreso o registro -->
-          <div class="lg:col-span-5">
-            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+          <!-- Columna derecha en desktop (primero en móvil): Formulario de ingreso o registro -->
+          <div class="order-1 lg:order-2 lg:col-span-5">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm">
               <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 mb-5 text-xs">
                 <button
                   type="button"
